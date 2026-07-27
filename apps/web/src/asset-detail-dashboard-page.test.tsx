@@ -9,7 +9,6 @@ const list = vi.fn<(...input: unknown[]) => Promise<unknown>>();
 const detail = vi.fn<(...input: unknown[]) => Promise<unknown>>();
 const officialList = vi.fn<(...input: unknown[]) => Promise<unknown>>();
 const networkStatus = vi.fn<(...input: unknown[]) => Promise<unknown>>();
-const openAlerts = vi.fn<(...input: unknown[]) => Promise<unknown>>();
 
 vi.mock('./directory-runtime.js', () => ({
   directoryClient: {
@@ -26,8 +25,7 @@ vi.mock('./robinhood-runtime.js', () => ({
 
 vi.mock('./public-monitoring-runtime.js', () => ({
   publicMonitoringClient: {
-    networkStatus: (...input: unknown[]) => networkStatus(...input),
-    openAlerts: (...input: unknown[]) => openAlerts(...input)
+    networkStatus: (...input: unknown[]) => networkStatus(...input)
   }
 }));
 
@@ -101,10 +99,6 @@ beforeEach(() => {
     accessEnabled: false,
     checkedAt: '2026-07-24T10:00:00.000Z'
   });
-  openAlerts.mockResolvedValue({
-    data: [],
-    asOf: '2026-07-24T10:00:00.000Z'
-  });
 });
 
 afterEach(() => {
@@ -113,7 +107,6 @@ afterEach(() => {
   detail.mockReset();
   officialList.mockReset();
   networkStatus.mockReset();
-  openAlerts.mockReset();
   delete (window as { ethereum?: unknown }).ethereum;
 });
 
@@ -142,12 +135,24 @@ describe('asset dossier page', () => {
       await screen.findByRole('heading', { name: 'Apple' })
     ).toBeInTheDocument();
     expect(screen.getByText('1 · Directory evidence')).toBeInTheDocument();
+    expect(
+      screen.getByText('Official feed + contract match')
+    ).toBeInTheDocument();
     expect(screen.getByText('Not granted')).toBeInTheDocument();
     expect(screen.getByText('Not determined here')).toBeInTheDocument();
     expect(screen.getByText('source-alpha')).toBeInTheDocument();
-    expect(screen.getByText('Live monitoring')).toBeInTheDocument();
-    expect(await screen.findByText('Providers agree')).toBeInTheDocument();
-    expect(screen.getByText('No open alerts returned.')).toBeInTheDocument();
+    expect(screen.getByText('Live re-checks')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Independent RPC providers agree')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Official feed, contract code, and token decimals match.'
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Re-check now' })
+    ).toBeInTheDocument();
 
     const verifyAll = screen.getByRole('button', { name: 'Verify all' });
     expect(verifyAll).toBeDisabled();
@@ -157,6 +162,48 @@ describe('asset dossier page', () => {
     expect(
       screen.getByText(/No injected wallet was detected/)
     ).toBeInTheDocument();
+  });
+
+  it('shows a live single-provider block without claiming independent agreement', async () => {
+    detail.mockResolvedValue(observation);
+    officialList.mockResolvedValue(emptyFeedPage);
+    networkStatus.mockResolvedValue({
+      networkName: 'Robinhood Chain',
+      chainId: 4663,
+      status: 'degraded',
+      latestObservedBlock: 18_402_118,
+      providerAgreement: 'unknown',
+      accessEnabled: false,
+      checkedAt: '2026-07-24T10:00:00.000Z'
+    });
+
+    renderPage('/dashboard/explorer?asset=asset-aapl');
+
+    expect(
+      await screen.findByText('Live RPC · no independent comparison')
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/providers agree/i)).not.toBeInTheDocument();
+  });
+
+  it('keeps prior evidence visible and warns when a live re-check fails', async () => {
+    detail
+      .mockResolvedValueOnce(observation)
+      .mockRejectedValueOnce(new Error('current validation failed'));
+    officialList.mockResolvedValue(emptyFeedPage);
+
+    renderPage('/dashboard/explorer?asset=asset-aapl');
+
+    const recheck = await screen.findByRole('button', {
+      name: 'Re-check now'
+    });
+    recheck.click();
+
+    expect(
+      await screen.findByText(
+        'Current verification failed — prior evidence may be stale.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Apple' })).toBeInTheDocument();
   });
 
   it('verifies a claim through the injected wallet RPC and shows the outcome', async () => {

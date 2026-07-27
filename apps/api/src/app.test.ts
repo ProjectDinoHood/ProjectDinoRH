@@ -393,6 +393,35 @@ describe('public API', () => {
     });
   });
 
+  it('uses live economic network status when persisted observation is absent', async () => {
+    const getNetworkStatus = vi.fn(() =>
+      Promise.resolve({
+        networkName: 'Robinhood Chain',
+        chainId: 4663,
+        status: 'degraded' as const,
+        latestObservedBlock: 123,
+        providerAgreement: 'unknown' as const,
+        accessEnabled: false as const,
+        checkedAt: '2026-07-27T20:00:00.000Z'
+      })
+    );
+    const app = buildApp({ networkStatus: { getNetworkStatus } });
+    apps.push(app);
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/network/status'
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      networkName: 'Robinhood Chain',
+      latestObservedBlock: 123,
+      providerAgreement: 'unknown'
+    });
+    expect(getNetworkStatus).toHaveBeenCalledOnce();
+  });
+
   it('preserves not found through a configured public state port', async () => {
     const app = buildApp({ publicState });
     apps.push(app);

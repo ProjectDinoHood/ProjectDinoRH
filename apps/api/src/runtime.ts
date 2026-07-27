@@ -135,6 +135,11 @@ export function createApiRuntime(
       ...(publicStateConnection
         ? { publicState: publicStateConnection.repository }
         : {}),
+      ...(!publicStateConnection &&
+      dependencies.economic?.state === 'entry_and_exit' &&
+      dependencies.economic.networkStatus
+        ? { networkStatus: dependencies.economic.networkStatus }
+        : {}),
       ...(dependencies.economic?.state === 'entry_and_exit'
         ? { economic: dependencies.economic.routes }
         : {})

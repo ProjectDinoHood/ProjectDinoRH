@@ -1,6 +1,5 @@
-import { getNetworkStatus, getOpenAlerts } from './api.js';
+import { getNetworkStatus } from './api.js';
 
 export const publicMonitoringClient = {
-  networkStatus: getNetworkStatus,
-  openAlerts: getOpenAlerts
+  networkStatus: getNetworkStatus
 };

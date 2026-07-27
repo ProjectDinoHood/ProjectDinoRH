@@ -1,3 +1,4 @@
+import { networkStatusSchema } from '@project-dino/contracts';
 import {
   RobinhoodStockTokenSource,
   approvedStockTokenUniswapMarkets,
@@ -184,6 +185,26 @@ export function createUniswapLiveRuntime(
     finalityConfirmations: config.finalityConfirmations,
     ...(options.clock === undefined ? {} : { clock: options.clock })
   });
+  const clock = options.clock ?? (() => new Date());
+  const networkStatus = Object.freeze({
+    async getNetworkStatus() {
+      const block = await chain.referenceBlock();
+      const latestObservedBlock = Number(block.number);
+      if (!Number.isSafeInteger(latestObservedBlock)) {
+        throw new Error('Track B reference block exceeds the public range.');
+      }
+      const hasIndependentAgreement = config.providers.length === 2;
+      return networkStatusSchema.parse({
+        networkName: 'Robinhood Chain',
+        chainId: 4663,
+        status: hasIndependentAgreement ? 'healthy' : 'degraded',
+        latestObservedBlock,
+        providerAgreement: hasIndependentAgreement ? 'agreed' : 'unknown',
+        accessEnabled: false,
+        checkedAt: clock().toISOString()
+      });
+    }
+  });
   return createEconomicRuntime({
     mode: 'uniswap_live',
     nodeEnvironment: config.nodeEnvironment,
@@ -192,6 +213,7 @@ export function createUniswapLiveRuntime(
     origin: config.appOrigin,
     services,
     rpcProviderCount: config.providers.length,
+    networkStatus,
     callbackAuthenticator: {
       authenticate: () => Promise.resolve(null)
     },

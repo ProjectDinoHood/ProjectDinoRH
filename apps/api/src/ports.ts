@@ -39,6 +39,10 @@ export interface PublicStatePort {
   listAssets(): Promise<AssetsResponse>;
 }
 
+export interface NetworkStatusPort {
+  getNetworkStatus(): Promise<NetworkStatus>;
+}
+
 export interface PublicAlertPort {
   listOpen(input: {
     assetId?: string;

@@ -21,6 +21,7 @@ import type {
   PublicAlertPort,
   PublicDocumentPort,
   PublicHistoryPort,
+  NetworkStatusPort,
   PublicStatePort,
   ReceiptObservationPort,
   WalletObservationPort
@@ -50,6 +51,7 @@ export interface AppOptions {
     'clock' | 'limiter'
   >;
   operationsSecurityPolicy?: OperationsSecurityPolicy;
+  networkStatus?: NetworkStatusPort;
   publicAlerts?: PublicAlertPort;
   publicDocuments?: PublicDocumentPort;
   publicHistory?: PublicHistoryPort;
@@ -270,7 +272,8 @@ export function buildApp(options: AppOptions = {}) {
 
   app.get('/network/status', async (_request, reply) => {
     try {
-      if (!options.publicState) {
+      const source = options.publicState ?? options.networkStatus;
+      if (!source) {
         return networkStatusSchema.parse({
           networkName: null,
           chainId: null,
@@ -281,9 +284,7 @@ export function buildApp(options: AppOptions = {}) {
           checkedAt: clock().toISOString()
         });
       }
-      return networkStatusSchema.parse(
-        await options.publicState.getNetworkStatus()
-      );
+      return networkStatusSchema.parse(await source.getNetworkStatus());
     } catch {
       return reply.code(503).send({ error: 'network_status_unavailable' });
     }

@@ -92,6 +92,12 @@ function shortHex(value: string) {
   return `${value.slice(0, 6)}…${value.slice(-4)}`;
 }
 
+function directoryReasonLabel(reason: string) {
+  return reason === 'exact_provider_agreement'
+    ? 'Official feed + contract match'
+    : titleCase(reason);
+}
+
 function relativeTime(iso: string, now: number) {
   const target = Date.parse(iso);
   if (!Number.isFinite(target)) return 'Unknown';
@@ -262,6 +268,7 @@ function AssetDossier({ assetId }: { assetId: string }) {
   const asset = useQuery({
     queryKey: ['directory-asset', assetId],
     queryFn: () => directoryClient.detail(assetId),
+    refetchInterval: 30_000,
     retry: false
   });
   const officialAsset = useQuery({
@@ -305,7 +312,7 @@ function AssetDossier({ assetId }: { assetId: string }) {
   if (directoryMissing) {
     return <PageState>No approved directory observation was found.</PageState>;
   }
-  if (asset.isError || !asset.data) {
+  if (!asset.data) {
     return (
       <PageState>
         <p className="m-0">The public contract observation is unavailable.</p>
@@ -320,7 +327,14 @@ function AssetDossier({ assetId }: { assetId: string }) {
     );
   }
 
-  return <AssetDossierContent observation={asset.data} />;
+  return (
+    <AssetDossierContent
+      currentCheckFailed={asset.isError}
+      currentCheckRunning={asset.isFetching}
+      observation={asset.data}
+      onRecheck={() => void asset.refetch()}
+    />
+  );
 }
 
 type VerificationMap = Partial<
@@ -328,9 +342,15 @@ type VerificationMap = Partial<
 >;
 
 function AssetDossierContent({
-  observation
+  currentCheckFailed,
+  currentCheckRunning,
+  observation,
+  onRecheck
 }: {
+  currentCheckFailed: boolean;
+  currentCheckRunning: boolean;
   observation: DirectoryAssetObservation;
+  onRecheck: () => void;
 }) {
   const [verification, setVerification] = useState<VerificationMap>({});
   const [copied, setCopied] = useState(false);
@@ -341,13 +361,6 @@ function AssetDossierContent({
     refetchInterval: 30_000,
     retry: false
   });
-  const alerts = useQuery({
-    queryKey: ['public-monitoring-alerts', observation.assetId],
-    queryFn: () => publicMonitoringClient.openAlerts(observation.assetId),
-    refetchInterval: 30_000,
-    retry: false
-  });
-
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
@@ -464,7 +477,7 @@ function AssetDossierContent({
                 </div>
               </div>
               <span className="rounded border border-[var(--dash-border)] bg-[var(--dash-hover)] px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-widest text-[var(--dash-t2)]">
-                {observation.state} · {titleCase(observation.reason)}
+                {observation.state} · {directoryReasonLabel(observation.reason)}
               </span>
             </div>
             <div className="mt-5 flex flex-wrap items-center gap-3 rounded-md border border-[var(--dash-border-2)] bg-[var(--dash-hover)] px-4 py-3">
@@ -492,7 +505,7 @@ function AssetDossierContent({
           <Panel eyebrow="Eligibility ladder" title="Three separate gates">
             <div className="grid gap-3 sm:grid-cols-3">
               <LadderStep
-                detail={titleCase(observation.reason)}
+                detail={directoryReasonLabel(observation.reason)}
                 label="1 · Directory evidence"
                 satisfied={observation.state === 'verified'}
                 value={titleCase(observation.state)}
@@ -603,7 +616,7 @@ function AssetDossierContent({
         </div>
 
         <div className="col-span-12 grid content-start gap-4 lg:col-span-4 lg:gap-5">
-          <Panel eyebrow="Continuous verification" title="Live monitoring">
+          <Panel eyebrow="Continuous verification" title="Live re-checks">
             <div className="flex items-start gap-3">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-[var(--dash-border)] bg-[var(--dash-hover)]">
                 <Activity className="h-4 w-4 text-[var(--dash-accent)]" />
@@ -630,8 +643,10 @@ function AssetDossierContent({
                     <div className="mt-1 text-[12.5px] font-semibold text-[var(--dash-text)]">
                       {network.data.status === 'healthy' &&
                       network.data.providerAgreement === 'agreed'
-                        ? 'Providers agree'
-                        : `${titleCase(network.data.status)} · ${titleCase(network.data.providerAgreement)}`}
+                        ? 'Independent RPC providers agree'
+                        : network.data.latestObservedBlock !== null
+                          ? 'Live RPC · no independent comparison'
+                          : `${titleCase(network.data.status)} · ${titleCase(network.data.providerAgreement)}`}
                     </div>
                     <div className="mt-1 font-mono text-[10px] tabular-nums text-[var(--dash-t3)]">
                       {network.data.latestObservedBlock === null
@@ -652,50 +667,45 @@ function AssetDossierContent({
               </span>
               <div className="min-w-0 flex-1">
                 <div className="font-mono text-[10px] uppercase tracking-widest text-[var(--dash-t3)]">
-                  Open asset alerts
+                  Current asset verification
                 </div>
-                {alerts.isPending ? (
+                {currentCheckRunning ? (
                   <div className="mt-1 text-[12.5px] text-[var(--dash-t2)]">
-                    Checking monitored facts…
+                    Re-checking official feed and contract…
                   </div>
                 ) : null}
-                {alerts.isError ? (
+                {currentCheckFailed ? (
                   <div
                     className="mt-1 text-[12.5px] text-amber-300"
                     role="alert"
                   >
-                    Alert feed unavailable — do not infer a clear state.
+                    Current verification failed — prior evidence may be stale.
                   </div>
                 ) : null}
-                {alerts.data?.data.length === 0 ? (
+                {!currentCheckRunning && !currentCheckFailed ? (
                   <div className="mt-1 text-[12.5px] text-[var(--dash-t2)]">
-                    No open alerts returned.
+                    Official feed, contract code, and token decimals match.
                   </div>
                 ) : null}
-                {alerts.data?.data.length ? (
-                  <ul className="mb-0 mt-2 grid list-none gap-2 p-0">
-                    {alerts.data.data.slice(0, 3).map((alert) => (
-                      <li
-                        className="rounded-md border border-amber-400/20 bg-amber-400/[0.06] px-3 py-2"
-                        key={alert.id}
-                      >
-                        <div className="font-mono text-[9px] uppercase tracking-widest text-amber-300">
-                          {alert.severity} · {titleCase(alert.type)}
-                        </div>
-                        <div className="mt-1 text-[10.5px] text-[var(--dash-t3)]">
-                          Opened {relativeTime(alert.openedAt, now)}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
+                <div className="mt-1 font-mono text-[10px] tabular-nums text-[var(--dash-t3)]">
+                  Block {observation.referenceBlock} · checked{' '}
+                  {relativeTime(observation.observedAt, now)}
+                </div>
+                <button
+                  className="mt-3 inline-flex items-center gap-2 rounded-md border border-[var(--dash-border)] px-3 py-1.5 font-mono text-[9px] uppercase tracking-widest text-[var(--dash-t2)] transition-colors hover:bg-[var(--dash-hover)] hover:text-[var(--dash-text)]"
+                  onClick={onRecheck}
+                  type="button"
+                >
+                  <RotateCcw className="h-3 w-3" /> Re-check now
+                </button>
               </div>
             </div>
 
             <p className="mb-0 mt-4 text-[10.5px] leading-4 text-[var(--dash-t3)]">
-              Refreshes every 30 seconds from public observations. An empty
-              alert list is not a safety, legal-eligibility, or ownership
-              guarantee.
+              Re-checks every 30 seconds while this page is open. It validates
+              the official feed, expected contract code, token decimals, chain,
+              and current block. This is not a background notification service
+              or a legal-eligibility guarantee.
             </p>
           </Panel>
           <Panel>

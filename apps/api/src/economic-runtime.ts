@@ -4,7 +4,7 @@ import {
   type TrackBRouterPolicy,
   type TrackBRouterServices
 } from '@project-dino/contracts';
-import type { ReceiptObservationPort } from './ports.js';
+import type { NetworkStatusPort, ReceiptObservationPort } from './ports.js';
 import type {
   EconomicEligibilityCallbackAuthenticator,
   EconomicRouteOptions
@@ -42,6 +42,7 @@ type UniswapLiveEconomicRuntimeBase = Readonly<{
   origin: string;
   services: TrackBRouterServices;
   rpcProviderCount: 1 | 2;
+  networkStatus?: NetworkStatusPort;
   callbackAuthenticator: EconomicEligibilityCallbackAuthenticator;
   clock?: () => Date;
   sessionRandomBytes?: EconomicSessionRandomBytes;
@@ -74,6 +75,7 @@ export type EconomicRuntime =
       nodeEnvironment: EconomicNodeEnvironment;
       routes: EconomicRouteOptions;
       receiptObservation: ReceiptObservationPort;
+      networkStatus?: NetworkStatusPort;
     }>;
 
 function hasFunction(
@@ -209,6 +211,9 @@ export function createEconomicRuntime(
     mode: input.mode,
     nodeEnvironment: input.nodeEnvironment,
     routes,
-    receiptObservation: input.services.receipts
+    receiptObservation: input.services.receipts,
+    ...(input.mode === 'uniswap_live' && input.networkStatus
+      ? { networkStatus: input.networkStatus }
+      : {})
   });
 }
