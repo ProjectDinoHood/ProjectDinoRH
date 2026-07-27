@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DINO - Non-Custodial Stock Token Router</title>
+    <meta
+      name="description"
+      content="Connect a wallet, inspect approved Robinhood Stock Token contracts, compare approved DEX venues, and review bounded transactions without giving DINO custody."
+    />
+    <meta name="author" content="ProjectDino" />
+    <link rel="canonical" href="https://projectdino.org/" />
+
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <meta
+      property="og:title"
+      content="DINO - Non-Custodial Stock Token Router"
+    />
+    <meta
+      name="twitter:title"
+      content="DINO - Non-Custodial Stock Token Router"
+    />
+    <meta
+      property="og:description"
+      content="Connect a wallet, inspect approved Robinhood Stock Token contracts, compare approved DEX venues, and review bounded transactions without giving DINO custody."
+    />
+    <meta
+      name="twitter:description"
+      content="Connect a wallet, inspect approved Robinhood Stock Token contracts, compare approved DEX venues, and review bounded transactions without giving DINO custody."
+    />
+  </head>
+
+  <body>
+    <div id="root"></div>
+    <script>
+      if (window.location.hostname === 'www.projectdino.org') {
+        window.location.replace(
+          `https://projectdino.org${window.location.pathname}${window.location.search}${window.location.hash}`
+        );
+      }
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

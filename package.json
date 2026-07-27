@@ -1,0 +1,38 @@
+{
+  "name": "project-dino",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@8.15.9",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "dev": "pnpm --parallel --filter @project-dino/api --filter @project-dino/web dev",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint .",
+    "start:railway": "node --experimental-strip-types scripts/railway-start.ts",
+    "test": "vitest run",
+    "test:db": "pnpm --filter @project-dino/database exec tsx ../../scripts/test-database.ts",
+    "test:e2e": "pnpm --filter @project-dino/web build && playwright test",
+    "test:full": "pnpm verify && pnpm test:db && pnpm test:e2e",
+    "test:watch": "vitest",
+    "typecheck": "pnpm -r typecheck",
+    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm verify:bundle",
+    "verify:bundle": "node --experimental-strip-types scripts/check-client-bundle.ts"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.12.1",
+    "@eslint/js": "latest",
+    "@playwright/test": "^1.61.1",
+    "@types/node": "latest",
+    "eslint": "latest",
+    "globals": "latest",
+    "prettier": "latest",
+    "typescript": "~6.0.2",
+    "typescript-eslint": "latest",
+    "vitest": "latest"
+  }
+}

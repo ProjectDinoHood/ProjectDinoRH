@@ -1,0 +1,24 @@
+{
+  "name": "@project-dino/observation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./approved-aapl-uniswap-binding": "./src/approved-aapl-uniswap-binding.ts",
+    "./approved-stock-token-uniswap-registry": "./src/approved-stock-token-uniswap-registry.ts",
+    "./uniswap-v3-track-b-adapter": "./src/uniswap-v3-track-b-adapter.ts"
+  },
+  "scripts": {
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@project-dino/contracts": "workspace:*",
+    "viem": "2.55.2",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.2"
+  }
+}

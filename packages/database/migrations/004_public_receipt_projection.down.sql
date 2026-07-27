@@ -1,0 +1,10 @@
+alter table receipt
+  drop constraint receipt_source,
+  drop constraint receipt_record_status,
+  drop constraint receipt_payment_deltas_array,
+  drop constraint receipt_asset_deltas_array,
+  drop column source,
+  drop column record_status,
+  drop column policy_reference_id,
+  drop column payment_deltas,
+  drop column asset_deltas;

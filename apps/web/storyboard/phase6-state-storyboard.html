@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Project Dino Phase 6 inert state storyboard</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: 'Space Grotesk', Inter, system-ui, sans-serif;
+        background: #08080a;
+        color: #f5f3ee;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-width: 320px;
+        background: #08080a;
+      }
+      main {
+        width: min(1440px, 100%);
+        margin: auto;
+        padding: 32px;
+      }
+      header {
+        margin-bottom: 28px;
+      }
+      .eyebrow,
+      .state,
+      .action,
+      .control,
+      button {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 10px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+      }
+      .eyebrow {
+        color: #ccff00;
+      }
+      h1 {
+        max-width: 820px;
+        margin: 10px 0;
+        font-size: clamp(32px, 5vw, 64px);
+        line-height: 1;
+        text-transform: uppercase;
+      }
+      .notice {
+        max-width: 760px;
+        color: rgb(245 243 238 / 68%);
+        line-height: 1.6;
+      }
+      .board {
+        display: grid;
+        grid-template-columns: repeat(12, 1fr);
+        gap: 18px;
+      }
+      section {
+        grid-column: span 6;
+        min-width: 0;
+        border: 1px solid #444;
+        border-radius: 24px;
+        background: #b6b6b5;
+        color: #0a0a0a;
+        padding: 22px;
+      }
+      section.wide {
+        grid-column: span 12;
+      }
+      h2 {
+        margin: 6px 0 18px;
+        font-size: 18px;
+        text-transform: uppercase;
+      }
+      .states,
+      .actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .state,
+      .action {
+        border: 1px solid rgb(10 10 10 / 18%);
+        border-radius: 10px;
+        background: rgb(255 255 255 / 48%);
+        padding: 10px 12px;
+        color: rgb(10 10 10 / 72%);
+      }
+      .action {
+        background: #0a0a0a;
+        color: #f5f3ee;
+      }
+      section .eyebrow {
+        color: rgb(10 10 10 / 58%);
+      }
+      .controls {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-top: 18px;
+      }
+      .control,
+      button {
+        min-height: 44px;
+        border: 1px solid rgb(10 10 10 / 28%);
+        border-radius: 14px;
+        padding: 13px 16px;
+        text-align: center;
+      }
+      .control {
+        background: #f5f3ee;
+        color: #0a0a0a;
+      }
+      button {
+        background: transparent;
+        color: rgb(10 10 10 / 45%);
+      }
+      @media (max-width: 767px) {
+        main {
+          padding: 18px;
+        }
+        section,
+        section.wide {
+          grid-column: span 12;
+        }
+        .controls {
+          grid-template-columns: 1fr;
+        }
+        .states,
+        .actions {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main aria-label="Phase 6 storyboard; appearance only; no controls operate">
+      <header>
+        <div class="eyebrow">[ Synthetic storyboard · never ships ]</div>
+        <h1>Wallet-owned execution states</h1>
+        <p class="notice">
+          Static visual references only. No handler, request, provider, RPC,
+          storage, signature, or transaction capability exists in this file.
+          Enabled-looking elements are non-control visual samples.
+        </p>
+      </header>
+
+      <div class="board">
+        <section>
+          <div class="eyebrow">Wallet and network</div>
+          <h2>Connection boundary</h2>
+          <div class="states">
+            <span class="state">Disconnected</span>
+            <span class="state">No provider</span>
+            <span class="state">Connecting</span>
+            <span class="state">Connected</span>
+            <span class="state">Connection rejected</span>
+            <span class="state">Provider disconnected</span>
+            <span class="state">Supported chain</span>
+            <span class="state">Wrong chain</span>
+            <span class="state">Manual switch required</span>
+            <span class="state">Manual switch recovered</span>
+          </div>
+          <div class="controls">
+            <div class="control">Connect wallet</div>
+            <button disabled>Connect wallet</button>
+          </div>
+        </section>
+
+        <section>
+          <div class="eyebrow">Public directory</div>
+          <h2>Asset and action selection</h2>
+          <div class="states">
+            <span class="state">Directory loading</span>
+            <span class="state">Directory ready</span>
+            <span class="state">Directory empty</span>
+            <span class="state">Directory stale</span>
+            <span class="state">Directory conflicting</span>
+            <span class="state">Directory unavailable</span>
+            <span class="state">Asset selected</span>
+            <span class="state">Action selected</span>
+            <span class="state">Amount editing</span>
+            <span class="state">Amount valid</span>
+            <span class="state">Amount invalid</span>
+          </div>
+        </section>
+
+        <section class="wide">
+          <div class="eyebrow">Action branches</div>
+          <h2>Each action owns its own journey</h2>
+          <div class="actions">
+            <span class="action">Track A wrap</span>
+            <span class="action">Track A swap</span>
+            <span class="action">Track A stake</span>
+            <span class="action">Track A unwrap</span>
+            <span class="action">Track A unstake</span>
+            <span class="action">Track A claim</span>
+            <span class="action">Track B direct swap</span>
+          </div>
+          <div class="states">
+            <span class="state">Swap quotes only for swap</span>
+            <span class="state">Entry authorization for wrap/swap/stake</span>
+            <span class="state">Recorded same-wallet exit entitlement</span>
+            <span class="state">Track B UI/API gating disclosure</span>
+            <span class="state">DEX does not enforce DINO eligibility</span>
+          </div>
+        </section>
+
+        <section>
+          <div class="eyebrow">Balances and preflight</div>
+          <h2>Independent obligations</h2>
+          <div class="states">
+            <span class="state">Primary balance loading</span>
+            <span class="state">Fee-token balance loading</span>
+            <span class="state">Position balance loading</span>
+            <span class="state">Balance sufficient</span>
+            <span class="state">Balance insufficient</span>
+            <span class="state">Balance stale</span>
+            <span class="state">Balance unavailable</span>
+            <span class="state">Fee not applicable</span>
+            <span class="state">Reward not applicable</span>
+          </div>
+        </section>
+
+        <section>
+          <div class="eyebrow">Eligibility</div>
+          <h2>Bounded user result</h2>
+          <div class="states">
+            <span class="state">Unknown</span>
+            <span class="state">Pending</span>
+            <span class="state">Eligible</span>
+            <span class="state">Ineligible</span>
+            <span class="state">Unavailable</span>
+            <span class="state">Expired</span>
+            <span class="state">Cancelled</span>
+            <span class="state">Invalidated by bound-field change</span>
+          </div>
+        </section>
+
+        <section>
+          <div class="eyebrow">Quote controls</div>
+          <h2>User-selected venue</h2>
+          <div class="states">
+            <span class="state">Slippage editing</span>
+            <span class="state">Slippage invalid</span>
+            <span class="state">Deadline editing</span>
+            <span class="state">Deadline invalid</span>
+            <span class="state">Requote required</span>
+            <span class="state">Quote loading</span>
+            <span class="state">Two quotes ready</span>
+            <span class="state">Quote expired</span>
+            <span class="state">Venue A selected</span>
+            <span class="state">Venue B selected</span>
+            <span class="state">One venue unavailable</span>
+            <span class="state">Uniswap quote unavailable</span>
+          </div>
+        </section>
+
+        <section>
+          <div class="eyebrow">Authorization and allowance</div>
+          <h2>Exact prerequisite state</h2>
+          <div class="states">
+            <span class="state">Allowance loading</span>
+            <span class="state">Allowance observed</span>
+            <span class="state">Approval required</span>
+            <span class="state">Reset required</span>
+            <span class="state">Track A authorization issuing</span>
+            <span class="state">Track A authorization ready</span>
+            <span class="state">Track A authorization unavailable</span>
+          </div>
+        </section>
+
+        <section>
+          <div class="eyebrow">Network fee</div>
+          <h2>Wallet-side estimate</h2>
+          <div class="states">
+            <span class="state">Estimating</span>
+            <span class="state">Ready</span>
+            <span class="state">Stale</span>
+            <span class="state">Unavailable</span>
+            <span class="state">Insufficient native balance</span>
+          </div>
+        </section>
+
+        <section>
+          <div class="eyebrow">Plan review</div>
+          <h2>Exact wallet requests</h2>
+          <div class="states">
+            <span class="state">Plan preparing</span>
+            <span class="state">Plan prepared</span>
+            <span class="state">Revalidation required</span>
+            <span class="state">Exact approval review</span>
+            <span class="state">Exact reset review</span>
+            <span class="state">Exact action review</span>
+          </div>
+          <div class="controls">
+            <div class="control">Review in wallet</div>
+            <button disabled>Review unavailable</button>
+          </div>
+        </section>
+
+        <section>
+          <div class="eyebrow">Wallet prompts</div>
+          <h2>User-owned decisions</h2>
+          <div class="states">
+            <span class="state">Approval prompt</span>
+            <span class="state">Reset prompt</span>
+            <span class="state">Action prompt</span>
+            <span class="state">Prompt rejected</span>
+            <span class="state">Prompt cancelled</span>
+            <span class="state">Provider error</span>
+            <span class="state">Submission unknown</span>
+          </div>
+        </section>
+
+        <section class="wide">
+          <div class="eyebrow">Receipt lifecycle</div>
+          <h2>Public observation after wallet submission</h2>
+          <div class="states">
+            <span class="state">Submitted</span>
+            <span class="state">Pending</span>
+            <span class="state">Final</span>
+            <span class="state">Failed</span>
+            <span class="state">Replaced</span>
+            <span class="state">Dropped</span>
+            <span class="state">Cancelled</span>
+            <span class="state">Orphaned</span>
+            <span class="state">Reappeared</span>
+            <span class="state">Release rollback</span>
+          </div>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,800 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Scene · Aether Flux</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background: transparent;
+        overflow: hidden;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      #ui-panel {
+        display: none !important;
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.143.0/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.143.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+
+    <!-- UI PANEL — remove this block to drop the controls -->
+    <div id="ui-panel">
+      <button id="ui-toggle" type="button" aria-label="Toggle controls">
+        ⚙ controls
+      </button>
+      <div id="ui-body"></div>
+      <pre
+        id="ui-snapshot"
+        title="Click to select, then copy. These are the current CONFIG values."
+      ></pre>
+    </div>
+    <!-- END UI PANEL -->
+
+    <script type="module">
+      import * as THREE from 'three';
+      import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+      import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+      import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+      import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+      import { GammaCorrectionShader } from 'three/addons/shaders/GammaCorrectionShader.js';
+      import { CopyShader } from 'three/addons/shaders/CopyShader.js';
+
+      /* ============================================================
+   CONFIG  — every tweakable value lives here. Colors are '#rrggbb'
+   strings (platinum/pearl palette); everything else is a number.
+   The UI panel + localStorage persistence are generated from these keys.
+============================================================ */
+      const CONFIG = {
+        silverCool: '#9fb0c4',
+        silverWarm: '#f4eee2',
+        specColor: '#ffffff',
+        dustColor: '#7d93b0',
+        ambient: 0.12,
+        keyLight: 1.15,
+        gridN: 26,
+        rodLength: 0.55,
+        rodRadius: 0.74,
+        flowFreq: 1.01,
+        flowSpeed: 0.215,
+        spin: 0.14,
+        camDist: 7.4,
+        parallax: 0.55,
+        cursorRadius: 0.75,
+        cursorPush: 0.4,
+        cursorSwirl: 0.8,
+        dust: 0,
+        mainAlpha: 1
+      };
+
+      /* ---------- DEFAULTS + localStorage (load BEFORE building the scene) ---------- */
+      const DEFAULTS = JSON.parse(JSON.stringify(CONFIG));
+      const STORAGE_KEY = 'getlayers:aether-flux';
+      try {
+        const s = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+        if (s) for (const k in s) if (k in CONFIG) CONFIG[k] = s[k];
+      } catch (e) {}
+      function saveConfig() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(CONFIG));
+        } catch (e) {}
+      }
+
+      /* ---------- LAYERS / HELPERS / FINAL PASS ---------- */
+      const LAYERS = {
+        NONE: 0,
+        TORUS_SCENE: 1,
+        BLOOM_SCENE: 2,
+        ENTIRE_SCENE: 3
+      };
+
+      function hexToVec3(hex) {
+        const n = parseInt(hex.slice(1), 16);
+        return new THREE.Vector3(
+          ((n >> 16) & 255) / 255,
+          ((n >> 8) & 255) / 255,
+          (n & 255) / 255
+        );
+      }
+
+      // Composite-only pass — scene + bloom over a clean black background.
+      const FinalPass = {
+        uniforms: {
+          tDiffuse: { value: null },
+          torusTexture: { value: null },
+          bloomTexture: { value: null },
+          haloTexture: { value: null }
+        },
+        vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position, 1.0); }`,
+        fragmentShader: `
+    uniform sampler2D tDiffuse; uniform sampler2D bloomTexture; uniform sampler2D torusTexture; uniform sampler2D haloTexture;
+    varying vec2 vUv;
+    void main() {
+      vec3 halo = texture2D(haloTexture, vUv).xyz;
+      vec3 col = texture2D(bloomTexture, vUv).xyz + texture2D(torusTexture, vUv).xyz + texture2D(tDiffuse, vUv).xyz + halo;
+      float a = clamp(max(max(col.r, col.g), col.b) * 1.4, 0.0, 1.0);
+      gl_FragColor = vec4(col, a);
+    }`
+      };
+
+      /* ---------- RENDERER / SCENE / CAMERA ---------- */
+      const canvas = document.getElementById('scene');
+      const renderer = new THREE.WebGL1Renderer({
+        canvas,
+        antialias: true,
+        alpha: true
+      });
+      renderer.setPixelRatio(window.devicePixelRatio);
+      renderer.setClearColor(0x000000, 0);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.VSMShadowMap;
+      const scene = new THREE.Scene();
+      scene.background = null;
+      scene.fog = new THREE.Fog(0x000000, 0, 15);
+      const camera = new THREE.PerspectiveCamera(
+        45,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        80
+      );
+      camera.position.set(0, 0, 4.3);
+      camera.layers.enable(LAYERS.TORUS_SCENE);
+      camera.layers.enable(LAYERS.BLOOM_SCENE);
+      camera.layers.enable(LAYERS.ENTIRE_SCENE);
+      scene.add(camera);
+
+      /* ---------- COMPOSER (reduced bloom; final pass is composite-only) ---------- */
+      const renderScene = new RenderPass(scene, camera);
+      const torusComposer = new EffectComposer(renderer);
+      torusComposer.renderToScreen = false;
+      torusComposer.addPass(renderScene);
+      torusComposer.addPass(new ShaderPass(GammaCorrectionShader));
+      torusComposer.addPass(
+        new UnrealBloomPass(
+          new THREE.Vector2(window.innerWidth, window.innerHeight),
+          0.22,
+          0.2,
+          0
+        )
+      );
+      torusComposer.addPass(new ShaderPass(CopyShader));
+      const bloomComposer = new EffectComposer(renderer);
+      bloomComposer.renderToScreen = false;
+      bloomComposer.addPass(renderScene);
+      bloomComposer.addPass(
+        new UnrealBloomPass(
+          new THREE.Vector2(window.innerWidth, window.innerHeight),
+          0.32,
+          0.6,
+          0.55
+        )
+      );
+      bloomComposer.addPass(new ShaderPass(GammaCorrectionShader));
+      const finalPass = new ShaderPass(FinalPass);
+      finalPass.uniforms.bloomTexture.value =
+        bloomComposer.renderTarget1.texture;
+      finalPass.uniforms.torusTexture.value =
+        torusComposer.renderTarget1.texture;
+      const finalComposer = new EffectComposer(renderer);
+      finalComposer.addPass(renderScene);
+      finalComposer.addPass(finalPass);
+
+      /* ============================================================
+   SCENE: AETHER FLUX
+   A cube-shaped volume of ~thousands of slender silver rods, each
+   oriented along a divergence-free curl-noise vector field so the
+   field reads as swirling vortices on the faces of a slowly turning
+   cube. Orientation + pearlescent lighting are computed entirely in
+   the vertex shader (one InstancedMesh, no per-frame CPU matrix work).
+   A click sends an expanding ring that lengthens + ignites the rods.
+============================================================ */
+      const NOISE_GLSL = `
+  vec3 mod289(vec3 x){ return x - floor(x * (1.0/289.0)) * 289.0; }
+  vec4 mod289(vec4 x){ return x - floor(x * (1.0/289.0)) * 289.0; }
+  vec4 permute(vec4 x){ return mod289(((x*34.0)+1.0)*x); }
+  vec4 taylorInvSqrt(vec4 r){ return 1.79284291400159 - 0.85373472095314 * r; }
+  float snoise(vec3 v){
+    const vec2 C = vec2(1.0/6.0, 1.0/3.0);
+    const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+    vec3 i  = floor(v + dot(v, C.yyy));
+    vec3 x0 = v - i + dot(i, C.xxx);
+    vec3 g = step(x0.yzx, x0.xyz);
+    vec3 l = 1.0 - g;
+    vec3 i1 = min(g.xyz, l.zxy);
+    vec3 i2 = max(g.xyz, l.zxy);
+    vec3 x1 = x0 - i1 + C.xxx;
+    vec3 x2 = x0 - i2 + C.yyy;
+    vec3 x3 = x0 - D.yyy;
+    i = mod289(i);
+    vec4 p = permute(permute(permute(
+              i.z + vec4(0.0, i1.z, i2.z, 1.0))
+            + i.y + vec4(0.0, i1.y, i2.y, 1.0))
+            + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+    float n_ = 0.142857142857;
+    vec3 ns = n_ * D.wyz - D.xzx;
+    vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+    vec4 x_ = floor(j * ns.z);
+    vec4 y_ = floor(j - 7.0 * x_);
+    vec4 x = x_ * ns.x + ns.yyyy;
+    vec4 y = y_ * ns.x + ns.yyyy;
+    vec4 h = 1.0 - abs(x) - abs(y);
+    vec4 b0 = vec4(x.xy, y.xy);
+    vec4 b1 = vec4(x.zw, y.zw);
+    vec4 s0 = floor(b0)*2.0 + 1.0;
+    vec4 s1 = floor(b1)*2.0 + 1.0;
+    vec4 sh = -step(h, vec4(0.0));
+    vec4 a0 = b0.xzyw + s0.xzyw*sh.xxyy;
+    vec4 a1 = b1.xzyw + s1.xzyw*sh.zzww;
+    vec3 p0 = vec3(a0.xy, h.x);
+    vec3 p1 = vec3(a0.zw, h.y);
+    vec3 p2 = vec3(a1.xy, h.z);
+    vec3 p3 = vec3(a1.zw, h.w);
+    vec4 norm = taylorInvSqrt(vec4(dot(p0,p0), dot(p1,p1), dot(p2,p2), dot(p3,p3)));
+    p0 *= norm.x; p1 *= norm.y; p2 *= norm.z; p3 *= norm.w;
+    vec4 m = max(0.6 - vec4(dot(x0,x0), dot(x1,x1), dot(x2,x2), dot(x3,x3)), 0.0);
+    m = m * m;
+    return 42.0 * dot(m*m, vec4(dot(p0,x0), dot(p1,x1), dot(p2,x2), dot(p3,x3)));
+  }
+  vec3 snoiseVec3(vec3 x){
+    float s  = snoise(x);
+    float s1 = snoise(vec3(x.y - 19.1, x.z + 33.4, x.x + 47.2));
+    float s2 = snoise(vec3(x.z + 74.2, x.x - 124.5, x.y + 99.4));
+    return vec3(s, s1, s2);
+  }
+  vec3 curlNoise(vec3 p){
+    const float e = 0.1;
+    vec3 dx = vec3(e, 0.0, 0.0);
+    vec3 dy = vec3(0.0, e, 0.0);
+    vec3 dz = vec3(0.0, 0.0, e);
+    vec3 p_x0 = snoiseVec3(p - dx); vec3 p_x1 = snoiseVec3(p + dx);
+    vec3 p_y0 = snoiseVec3(p - dy); vec3 p_y1 = snoiseVec3(p + dy);
+    vec3 p_z0 = snoiseVec3(p - dz); vec3 p_z1 = snoiseVec3(p + dz);
+    float x = p_y1.z - p_y0.z - p_z1.y + p_z0.y;
+    float y = p_z1.x - p_z0.x - p_x1.z + p_x0.z;
+    float z = p_x1.y - p_x0.y - p_y1.x + p_y0.x;
+    return vec3(x, y, z) / (2.0 * e);
+  }
+`;
+
+      class AetherFlux {
+        constructor(scene) {
+          this.scene = scene;
+          this.uniforms = {
+            iTime: { value: 0 },
+            iAlpha: { value: 0 },
+            iResolution: {
+              value: {
+                x: window.innerWidth * window.devicePixelRatio,
+                y: window.innerHeight * window.devicePixelRatio
+              }
+            },
+            uFlowPhase: { value: 0 },
+            uFreq: { value: CONFIG.flowFreq },
+            uRodLen: { value: 1 },
+            uRodRad: { value: 1 },
+            uCool: { value: hexToVec3(CONFIG.silverCool) },
+            uWarm: { value: hexToVec3(CONFIG.silverWarm) },
+            uSpec: { value: hexToVec3(CONFIG.specColor) },
+            uAmbient: { value: CONFIG.ambient },
+            uKey: { value: CONFIG.keyLight },
+            uBurstT: { value: 0 },
+            uBurstAmt: { value: 0 },
+            uPointer: { value: new THREE.Vector3(99, 99, 99) }, // cursor point, in cube-local space
+            uViewLocal: { value: new THREE.Vector3(0, 0, 1) }, // view direction, in cube-local space
+            uPtrStr: { value: 0 }, // cursor influence, eased 0..1
+            uPtrRad: { value: CONFIG.cursorRadius },
+            uPtrPush: { value: CONFIG.cursorPush },
+            uPtrSwirl: { value: CONFIG.cursorSwirl }
+          };
+
+          this.group = new THREE.Group();
+          scene.add(this.group);
+
+          this.shapeSig = '';
+          this.build();
+
+          // ---- ambient dust (camera-attached faint motes) ----
+          const DN = 420;
+          const dpos = new Float32Array(DN * 3);
+          const dsize = new Float32Array(DN);
+          for (let i = 0; i < DN; i++) {
+            const r = 3.0 + Math.random() * 9.0;
+            const th = Math.random() * Math.PI * 2,
+              ph = Math.acos(2 * Math.random() - 1);
+            dpos[i * 3] = r * Math.sin(ph) * Math.cos(th);
+            dpos[i * 3 + 1] = r * Math.sin(ph) * Math.sin(th);
+            dpos[i * 3 + 2] = r * Math.cos(ph);
+            dsize[i] = 1.0 + Math.random() * 2.0;
+          }
+          const dgeo = new THREE.BufferGeometry();
+          dgeo.setAttribute('position', new THREE.BufferAttribute(dpos, 3));
+          dgeo.setAttribute('aSize', new THREE.BufferAttribute(dsize, 1));
+          this.dustUniforms = {
+            iTime: this.uniforms.iTime,
+            iAlpha: this.uniforms.iAlpha,
+            uColor: { value: hexToVec3(CONFIG.dustColor) },
+            uBright: { value: CONFIG.dust },
+            uDpr: { value: window.devicePixelRatio }
+          };
+          this.dustMat = new THREE.ShaderMaterial({
+            uniforms: this.dustUniforms,
+            vertexShader: `
+        attribute float aSize; uniform float iTime; uniform float uDpr;
+        varying float vTw;
+        void main(){
+          vec3 p = position;
+          float t = iTime * 0.25 + position.x * 0.7 + position.y * 1.3;
+          vTw = 0.45 + 0.55 * sin(t);
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = aSize * uDpr * 110.0 / max(0.1, -mv.z);
+        }`,
+            fragmentShader: `
+        precision highp float;
+        uniform vec3 uColor; uniform float uBright; uniform float iAlpha;
+        varying float vTw;
+        void main(){
+          vec2 d = gl_PointCoord - 0.5;
+          float r = dot(d, d);
+          float a = exp(-r * 9.0);
+          gl_FragColor = vec4(uColor * a * vTw * uBright * 1.4, 1.0) * a * iAlpha;
+        }`,
+            transparent: true,
+            depthTest: true,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending
+          });
+          this.dust = new THREE.Points(dgeo, this.dustMat);
+          this.dust.frustumCulled = false;
+          this.dust.layers.enable(LAYERS.ENTIRE_SCENE);
+          scene.add(this.dust);
+
+          // interaction state
+          this.pointer = new THREE.Vector2(0, 0);
+          this.ptrActive = false;
+          this.tilt = 0;
+          this._ray = new THREE.Vector3();
+          this._dir = new THREE.Vector3();
+          this._n = new THREE.Vector3();
+          this._hit = new THREE.Vector3();
+          this._invq = new THREE.Quaternion();
+          this.t0 = performance.now() / 1000;
+          this.appearStart = performance.now();
+        }
+
+        build() {
+          const N = Math.max(6, Math.round(CONFIG.gridN));
+          const sig = 'n' + N;
+          if (sig === this.shapeSig) return;
+          this.shapeSig = sig;
+
+          if (this.mesh) {
+            this.group.remove(this.mesh);
+            this.geometry.dispose();
+            this.material.dispose();
+          }
+
+          const half = 1.3;
+          const spacing = (half * 2) / (N - 1);
+          this.spacing = spacing;
+
+          // collect grid centres, with organic edge dropout for a ragged silhouette
+          const centers = [],
+            rands = [];
+          for (let ix = 0; ix < N; ix++)
+            for (let iy = 0; iy < N; iy++)
+              for (let iz = 0; iz < N; iz++) {
+                const x = -half + ix * spacing;
+                const y = -half + iy * spacing;
+                const z = -half + iz * spacing;
+                // distance to the nearest cube face (0 at surface, grows inward)
+                const edge = Math.min(
+                  half - Math.abs(x),
+                  Math.min(half - Math.abs(y), half - Math.abs(z))
+                );
+                const keep = Math.random() > Math.min(0.45, edge * 0.5); // thin the deep interior a touch, fray the rim
+                if (!keep && edge > 0.12) continue;
+                centers.push(x, y, z);
+                rands.push(Math.random());
+              }
+          const count = rands.length;
+
+          const base = new THREE.CylinderBufferGeometry(
+            0.55,
+            1.0,
+            1.0,
+            6,
+            1,
+            false
+          );
+          const geo = new THREE.InstancedBufferGeometry();
+          geo.index = base.index;
+          geo.attributes.position = base.attributes.position;
+          geo.attributes.normal = base.attributes.normal;
+          geo.setAttribute(
+            'aCenter',
+            new THREE.InstancedBufferAttribute(new Float32Array(centers), 3)
+          );
+          geo.setAttribute(
+            'aRand',
+            new THREE.InstancedBufferAttribute(new Float32Array(rands), 1)
+          );
+          geo.instanceCount = count;
+
+          this.material = new THREE.ShaderMaterial({
+            uniforms: this.uniforms,
+            vertexShader:
+              NOISE_GLSL +
+              `
+        attribute vec3 aCenter; attribute float aRand;
+        uniform float uFlowPhase; uniform float uFreq; uniform float uRodLen; uniform float uRodRad;
+        uniform float uBurstT; uniform float uBurstAmt;
+        uniform vec3 uPointer; uniform vec3 uViewLocal;
+        uniform float uPtrStr; uniform float uPtrRad; uniform float uPtrPush; uniform float uPtrSwirl;
+        varying vec3 vNormal; varying vec3 vView; varying float vAxis; varying float vY; varying float vGlow; varying float vRand;
+        void main(){
+          vRand = aRand;
+
+          // cursor force: a soft pocket that reaches into the block and parts the rods,
+          // strongest at the cursor and falling off with a gaussian radius
+          vec3 toP = aCenter - uPointer;
+          float pd = length(toP);
+          float infl = exp(-(pd * pd) / (uPtrRad * uPtrRad)) * uPtrStr;
+          vec3 outDir = pd > 1e-4 ? toP / pd : vec3(0.0, 1.0, 0.0);
+          vec3 ctr = aCenter + outDir * infl * uPtrPush;       // displaced centre (rods part away)
+
+          // divergence-free flow direction at the displaced cell (rotates with the cube)
+          vec3 dom = ctr * uFreq + vec3(0.0, uFlowPhase, uFlowPhase * 0.6);
+          vec3 dir = curlNoise(dom);
+          float dl = length(dir);
+          dir = dl > 1e-4 ? dir / dl : vec3(0.0, 1.0, 0.0);
+
+          // near the cursor, curl the rods around it (tangent to the view axis) for a vortex feel
+          vec3 tang = cross(normalize(uViewLocal), toP);
+          float tl = length(tang);
+          if (tl > 1e-4) dir = normalize(mix(dir, tang / tl, clamp(infl * uPtrSwirl, 0.0, 0.92)));
+
+          // orthonormal basis with local +Y mapped onto the flow direction
+          vec3 up = abs(dir.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+          vec3 tx = normalize(cross(up, dir));
+          vec3 bz = cross(dir, tx);
+          mat3 basis = mat3(tx, dir, bz);
+
+          // expanding ring from a click: lengthen + ignite rods at the wavefront
+          float d = length(aCenter);
+          float ring = exp(-pow((d - uBurstT * 2.6) / 0.45, 2.0)) * uBurstAmt;
+          vGlow = ring + infl * 0.7;                            // cursor pocket glows too
+
+          float lenJ = uRodLen * (0.62 + 0.85 * aRand);        // per-rod length variation
+          float len = lenJ * (1.0 + ring * 0.9 + infl * 0.6);  // cursor energises rods
+          vec3 p = position;
+          vY = p.y + 0.5;
+          p.y *= len;
+          p.xz *= uRodRad * (0.7 + 0.5 * aRand);
+          vec3 world = ctr + basis * p;
+
+          vec4 mv = modelViewMatrix * vec4(world, 1.0);
+          gl_Position = projectionMatrix * mv;
+
+          vNormal = normalize(normalMatrix * (basis * normal));
+          vView = normalize(-mv.xyz);
+          // how aligned the rod axis is with the view direction (tips-on -> bright dot)
+          vec3 axisView = normalize((modelViewMatrix * vec4(dir, 0.0)).xyz);
+          vAxis = abs(dot(axisView, vView));
+        }`,
+            fragmentShader: `
+        precision highp float;
+        uniform vec3 uCool; uniform vec3 uWarm; uniform vec3 uSpec;
+        uniform float uAmbient; uniform float uKey; uniform float iAlpha;
+        varying vec3 vNormal; varying vec3 vView; varying float vAxis; varying float vY; varying float vGlow; varying float vRand;
+        void main(){
+          vec3 N = normalize(vNormal);
+          vec3 V = normalize(vView);
+          if (dot(N, V) < 0.0) N = -N;                       // two-sided shading
+          vec3 L = normalize(vec3(-0.35, 0.78, 0.52));       // key light (view space)
+
+          float diff = max(dot(N, L), 0.0);
+          float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+          vec3  H = normalize(L + V);
+          float spec = pow(max(dot(N, H), 0.0), 46.0);
+
+          // pearlescent base: cool in shadow -> warm in light
+          vec3 base = mix(uCool, uWarm, diff * 0.85 + 0.15);
+          vec3 col = base * (uAmbient + uKey * diff);
+          col += uWarm * fres * 0.5;                          // rim sheen
+          col += uSpec * spec * (0.7 + 0.6 * vAxis);          // specular, hotter on tip-on rods
+
+          // tip-on rods catch a bright pinpoint glint (the dots in the field)
+          float glint = smoothstep(0.86, 1.0, vAxis);
+          col += uSpec * glint * (0.35 + 0.4 * vRand);
+
+          // length gradient: tips brighter than roots (brushed-stroke read)
+          col *= mix(0.55, 1.12, vY);
+
+          // click ring ignites rods
+          col += uWarm * vGlow * 1.6;
+
+          gl_FragColor = vec4(col * iAlpha, 1.0);
+        }`,
+            transparent: false,
+            depthTest: true,
+            depthWrite: true
+          });
+
+          this.geometry = geo;
+          this.mesh = new THREE.Mesh(geo, this.material);
+          this.mesh.frustumCulled = false;
+          this.mesh.layers.enable(LAYERS.ENTIRE_SCENE);
+          this.group.add(this.mesh);
+        }
+
+        burst() {
+          this.uniforms.uBurstT.value = 0;
+          this.uniforms.uBurstAmt.value = 1;
+        }
+
+        resize() {
+          this.uniforms.iResolution.value.x =
+            window.innerWidth * window.devicePixelRatio;
+          this.uniforms.iResolution.value.y =
+            window.innerHeight * window.devicePixelRatio;
+          this.dustUniforms.uDpr.value = window.devicePixelRatio;
+        }
+
+        render() {
+          const now = performance.now() / 1000;
+          const dt = Math.min(0.05, now - this.t0);
+          this.t0 = now;
+          this.uniforms.iTime.value = now;
+
+          // churn the field + turntable (phase-accumulated so slider changes stay smooth)
+          this.uniforms.uFlowPhase.value += dt * CONFIG.flowSpeed;
+          this.group.rotation.y += dt * CONFIG.spin;
+          this.tilt += dt * 0.18;
+          this.group.rotation.x = Math.sin(this.tilt) * 0.18 + 0.12;
+          this.group.updateMatrixWorld();
+
+          // mouse parallax around a tweakable camera distance
+          const cz = CONFIG.camDist;
+          camera.position.x +=
+            (this.pointer.x * CONFIG.parallax - camera.position.x) * 0.05;
+          camera.position.y +=
+            (this.pointer.y * CONFIG.parallax * 0.7 - camera.position.y) * 0.05;
+          camera.position.z += (cz - camera.position.z) * 0.06;
+          camera.lookAt(0, 0, 0);
+
+          // project the cursor into the cube: ray from camera, hit the plane through the
+          // centre facing the camera, then pull that world point into cube-local space so
+          // it can stir the rods from the inside
+          this._ray.set(this.pointer.x, this.pointer.y, 0.5).unproject(camera);
+          this._dir.copy(this._ray).sub(camera.position).normalize();
+          this._n.copy(camera.position).normalize();
+          const denom = this._dir.dot(this._n);
+          if (Math.abs(denom) > 1e-4) {
+            const tt = -camera.position.dot(this._n) / denom;
+            this._hit.copy(camera.position).addScaledVector(this._dir, tt);
+            this.group.worldToLocal(this._hit);
+            this.uniforms.uPointer.value.copy(this._hit);
+          }
+          // view direction in cube-local space (for the swirl axis)
+          this._invq.copy(this.group.quaternion).invert();
+          this.uniforms.uViewLocal.value
+            .copy(this._n)
+            .applyQuaternion(this._invq);
+          // ease the cursor influence in (no pop on load / first move)
+          const target = this.ptrActive ? 1 : 0;
+          this.uniforms.uPtrStr.value +=
+            (target - this.uniforms.uPtrStr.value) * Math.min(1, dt * 4);
+
+          // click ring travels outward and fades
+          if (this.uniforms.uBurstAmt.value > 0.001) {
+            this.uniforms.uBurstT.value += dt;
+            this.uniforms.uBurstAmt.value *= Math.pow(0.5, dt / 0.7);
+            if (this.uniforms.uBurstT.value > 1.4)
+              this.uniforms.uBurstAmt.value = 0;
+          }
+
+          this.dust.position.copy(camera.position);
+
+          const elapsed = performance.now() - this.appearStart;
+          this.uniforms.iAlpha.value =
+            Math.max(0, Math.min(1, (elapsed - 300) / 1400)) * CONFIG.mainAlpha;
+        }
+      }
+
+      const sceneObj = new AetherFlux(scene);
+
+      /* ---------- CONFIG → uniforms ---------- */
+      function applyConfig() {
+        sceneObj.build();
+        sceneObj.uniforms.uCool.value.copy(hexToVec3(CONFIG.silverCool));
+        sceneObj.uniforms.uWarm.value.copy(hexToVec3(CONFIG.silverWarm));
+        sceneObj.uniforms.uSpec.value.copy(hexToVec3(CONFIG.specColor));
+        sceneObj.uniforms.uAmbient.value = CONFIG.ambient;
+        sceneObj.uniforms.uKey.value = CONFIG.keyLight;
+        sceneObj.uniforms.uFreq.value = CONFIG.flowFreq;
+        sceneObj.uniforms.uRodLen.value = sceneObj.spacing * CONFIG.rodLength;
+        sceneObj.uniforms.uRodRad.value =
+          sceneObj.spacing * 0.34 * CONFIG.rodRadius;
+        sceneObj.uniforms.uPtrRad.value = CONFIG.cursorRadius;
+        sceneObj.uniforms.uPtrPush.value = CONFIG.cursorPush;
+        sceneObj.uniforms.uPtrSwirl.value = CONFIG.cursorSwirl;
+        sceneObj.dustUniforms.uColor.value.copy(hexToVec3(CONFIG.dustColor));
+        sceneObj.dustUniforms.uBright.value = CONFIG.dust;
+      }
+
+      /* ---------- POINTER ---------- */
+      window.addEventListener(
+        'pointermove',
+        (e) => {
+          sceneObj.pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+          sceneObj.pointer.y = -((e.clientY / window.innerHeight) * 2 - 1);
+          sceneObj.ptrActive = true;
+        },
+        { passive: true }
+      );
+      window.addEventListener('pointerleave', () => {
+        sceneObj.ptrActive = false;
+      });
+      window.addEventListener('pointerdown', () => sceneObj.burst());
+
+      /* ---------- RESIZE ---------- */
+      function resize() {
+        const w = window.innerWidth,
+          h = window.innerHeight,
+          dpr = window.devicePixelRatio;
+        renderer.setPixelRatio(dpr);
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        for (const c of [torusComposer, bloomComposer, finalComposer]) {
+          c.setPixelRatio(dpr);
+          c.setSize(w, h);
+        }
+        sceneObj.resize();
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      /* ---------- RENDER LOOP ---------- */
+      function render() {
+        requestAnimationFrame(render);
+        sceneObj.render();
+        camera.layers.set(LAYERS.TORUS_SCENE);
+        torusComposer.render();
+        camera.layers.set(LAYERS.BLOOM_SCENE);
+        bloomComposer.render();
+        camera.layers.set(LAYERS.ENTIRE_SCENE);
+        finalComposer.render();
+      }
+      render();
+
+      /* ===== UI (remove this block to drop the panel) ===== */
+      function setupColorUI(config, apply) {
+        const panel = document.getElementById('ui-panel');
+        const toggle = document.getElementById('ui-toggle');
+        const body = document.getElementById('ui-body');
+        if (!panel) return;
+        toggle.addEventListener('click', () => panel.classList.toggle('-open'));
+        const _apply = apply;
+        apply = () => {
+          _apply();
+          saveConfig();
+          renderSnapshot(config);
+        };
+        const numericRanges = {
+          ambient: { min: 0, max: 0.6, step: 0.01 },
+          keyLight: { min: 0, max: 2.5, step: 0.01 },
+          gridN: { min: 8, max: 26, step: 1 },
+          rodLength: { min: 0.2, max: 1.8, step: 0.01 },
+          rodRadius: { min: 0.3, max: 2.2, step: 0.01 },
+          flowFreq: { min: 0.3, max: 2.6, step: 0.01 },
+          flowSpeed: { min: 0, max: 0.4, step: 0.005 },
+          spin: { min: 0, max: 0.25, step: 0.005 },
+          camDist: { min: 2.4, max: 9, step: 0.05 },
+          parallax: { min: 0, max: 1.5, step: 0.01 },
+          cursorRadius: { min: 0.2, max: 2, step: 0.01 },
+          cursorPush: { min: 0, max: 1.2, step: 0.01 },
+          cursorSwirl: { min: 0, max: 1.5, step: 0.01 },
+          dust: { min: 0, max: 1.5, step: 0.01 },
+          mainAlpha: { min: 0, max: 1, step: 0.01 }
+        };
+        for (const key of Object.keys(config)) {
+          const v = config[key];
+          const row = document.createElement('label');
+          row.appendChild(
+            Object.assign(document.createElement('span'), { textContent: key })
+          );
+          if (typeof v === 'string' && v[0] === '#') {
+            const inp = document.createElement('input');
+            inp.type = 'color';
+            inp.value = v;
+            inp.addEventListener('input', (e) => {
+              config[key] = e.target.value;
+              apply();
+            });
+            row.appendChild(inp);
+          } else if (typeof v === 'number') {
+            const r = numericRanges[key] || {
+              min: 0,
+              max: Math.max(1, v * 2),
+              step: 0.01
+            };
+            const inp = document.createElement('input');
+            inp.type = 'range';
+            inp.min = String(r.min);
+            inp.max = String(r.max);
+            inp.step = String(r.step);
+            inp.value = String(v);
+            inp.addEventListener('input', (e) => {
+              let val = parseFloat(e.target.value);
+              if (Number.isInteger(r.step))
+                val = Math.round(val / r.step) * r.step;
+              config[key] = val;
+              apply();
+            });
+            row.appendChild(inp);
+          }
+          body.appendChild(row);
+        }
+        const btns = document.createElement('div');
+        btns.id = 'ui-buttons';
+        const reloadBtn = document.createElement('button');
+        reloadBtn.type = 'button';
+        reloadBtn.textContent = '⟳ reload';
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.textContent = '↺ reset';
+        reloadBtn.title =
+          'Reload the page — re-initialise the scene with the saved settings';
+        resetBtn.title = 'Clear saved settings and reload with defaults';
+        reloadBtn.addEventListener('click', () => location.reload());
+        resetBtn.addEventListener('click', () => {
+          try {
+            localStorage.removeItem(STORAGE_KEY);
+          } catch (e) {}
+          location.reload();
+        });
+        btns.appendChild(reloadBtn);
+        btns.appendChild(resetBtn);
+        body.appendChild(btns);
+        panel.classList.add('-open');
+        renderSnapshot(config);
+      }
+      function renderSnapshot(config) {
+        const snap = document.getElementById('ui-snapshot');
+        if (!snap) return;
+        const lines = ['const CONFIG = {'];
+        for (const key of Object.keys(config)) {
+          const v = config[key];
+          let formatted;
+          if (typeof v === 'string') formatted = "'" + v + "'";
+          else if (Number.isInteger(v)) formatted = String(v);
+          else formatted = String(parseFloat(v.toFixed(4)));
+          lines.push('  ' + key + ': ' + formatted + ',');
+        }
+        lines.push('}');
+        snap.textContent = lines.join('\n');
+      }
+      applyConfig();
+      setupColorUI(CONFIG, applyConfig);
+      /* ===== END UI ===== */
+    </script>
+  </body>
+</html>

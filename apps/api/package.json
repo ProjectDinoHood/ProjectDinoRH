@@ -1,0 +1,27 @@
+{
+  "name": "@project-dino/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsx watch src/server.ts",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fastify/cors": "latest",
+    "@fastify/swagger": "latest",
+    "@project-dino/config": "workspace:*",
+    "@project-dino/contracts": "workspace:*",
+    "@project-dino/database": "workspace:*",
+    "@project-dino/observation": "workspace:*",
+    "fastify": "latest",
+    "viem": "2.55.2",
+    "zod": "latest"
+  },
+  "devDependencies": {
+    "tsx": "latest",
+    "typescript": "~6.0.2"
+  }
+}

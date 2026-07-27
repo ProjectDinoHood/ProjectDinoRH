@@ -1,0 +1,21 @@
+{
+  "name": "@project-dino/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "tsx src/worker.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@project-dino/config": "workspace:*",
+    "@project-dino/contracts": "workspace:*",
+    "@project-dino/database": "workspace:*",
+    "@project-dino/observation": "workspace:*",
+    "tsx": "latest"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.2"
+  }
+}

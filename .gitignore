@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+playwright-report/
+test-results/
+.worktrees/
+.artifacts/
+.DS_Store
+*.log
+contracts/cache/
+contracts/out/
