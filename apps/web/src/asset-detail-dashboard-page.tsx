@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
   ArrowUpRight,
+  Activity,
+  BellRing,
   Blocks,
   Check,
   Clock3,
@@ -30,6 +32,7 @@ import {
   type EvidenceCheckResult
 } from './evidence-verification.js';
 import { robinhoodStockTokenClient } from './robinhood-runtime.js';
+import { publicMonitoringClient } from './public-monitoring-runtime.js';
 
 const companyDomains: Readonly<Record<string, string>> = {
   AAPL: 'apple.com',
@@ -332,6 +335,18 @@ function AssetDossierContent({
   const [verification, setVerification] = useState<VerificationMap>({});
   const [copied, setCopied] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const network = useQuery({
+    queryKey: ['public-monitoring-network'],
+    queryFn: () => publicMonitoringClient.networkStatus(),
+    refetchInterval: 30_000,
+    retry: false
+  });
+  const alerts = useQuery({
+    queryKey: ['public-monitoring-alerts', observation.assetId],
+    queryFn: () => publicMonitoringClient.openAlerts(observation.assetId),
+    refetchInterval: 30_000,
+    retry: false
+  });
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
@@ -588,6 +603,101 @@ function AssetDossierContent({
         </div>
 
         <div className="col-span-12 grid content-start gap-4 lg:col-span-4 lg:gap-5">
+          <Panel eyebrow="Continuous verification" title="Live monitoring">
+            <div className="flex items-start gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-[var(--dash-border)] bg-[var(--dash-hover)]">
+                <Activity className="h-4 w-4 text-[var(--dash-accent)]" />
+              </span>
+              <div className="min-w-0">
+                <div className="font-mono text-[10px] uppercase tracking-widest text-[var(--dash-t3)]">
+                  Network observation
+                </div>
+                {network.isPending ? (
+                  <div className="mt-1 text-[12.5px] text-[var(--dash-t2)]">
+                    Checking independent providers…
+                  </div>
+                ) : null}
+                {network.isError ? (
+                  <div
+                    className="mt-1 text-[12.5px] text-amber-300"
+                    role="alert"
+                  >
+                    Unavailable — do not infer a clear state.
+                  </div>
+                ) : null}
+                {network.data ? (
+                  <>
+                    <div className="mt-1 text-[12.5px] font-semibold text-[var(--dash-text)]">
+                      {network.data.status === 'healthy' &&
+                      network.data.providerAgreement === 'agreed'
+                        ? 'Providers agree'
+                        : `${titleCase(network.data.status)} · ${titleCase(network.data.providerAgreement)}`}
+                    </div>
+                    <div className="mt-1 font-mono text-[10px] tabular-nums text-[var(--dash-t3)]">
+                      {network.data.latestObservedBlock === null
+                        ? 'No qualified block'
+                        : `Block ${String(network.data.latestObservedBlock)}`}{' '}
+                      · checked {relativeTime(network.data.checkedAt, now)}
+                    </div>
+                  </>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="my-4 h-px bg-[var(--dash-border-2)]" />
+
+            <div className="flex items-start gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-[var(--dash-border)] bg-[var(--dash-hover)]">
+                <BellRing className="h-4 w-4 text-[var(--dash-t2)]" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="font-mono text-[10px] uppercase tracking-widest text-[var(--dash-t3)]">
+                  Open asset alerts
+                </div>
+                {alerts.isPending ? (
+                  <div className="mt-1 text-[12.5px] text-[var(--dash-t2)]">
+                    Checking monitored facts…
+                  </div>
+                ) : null}
+                {alerts.isError ? (
+                  <div
+                    className="mt-1 text-[12.5px] text-amber-300"
+                    role="alert"
+                  >
+                    Alert feed unavailable — do not infer a clear state.
+                  </div>
+                ) : null}
+                {alerts.data?.data.length === 0 ? (
+                  <div className="mt-1 text-[12.5px] text-[var(--dash-t2)]">
+                    No open alerts returned.
+                  </div>
+                ) : null}
+                {alerts.data?.data.length ? (
+                  <ul className="mb-0 mt-2 grid list-none gap-2 p-0">
+                    {alerts.data.data.slice(0, 3).map((alert) => (
+                      <li
+                        className="rounded-md border border-amber-400/20 bg-amber-400/[0.06] px-3 py-2"
+                        key={alert.id}
+                      >
+                        <div className="font-mono text-[9px] uppercase tracking-widest text-amber-300">
+                          {alert.severity} · {titleCase(alert.type)}
+                        </div>
+                        <div className="mt-1 text-[10.5px] text-[var(--dash-t3)]">
+                          Opened {relativeTime(alert.openedAt, now)}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            </div>
+
+            <p className="mb-0 mt-4 text-[10.5px] leading-4 text-[var(--dash-t3)]">
+              Refreshes every 30 seconds from public observations. An empty
+              alert list is not a safety, legal-eligibility, or ownership
+              guarantee.
+            </p>
+          </Panel>
           <Panel>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">

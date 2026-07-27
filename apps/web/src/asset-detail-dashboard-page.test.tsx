@@ -1,13 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiClientError } from './api.js';
 import { AssetDetailDashboardPage } from './asset-detail-dashboard-page.js';
 
 const list = vi.fn<(...input: unknown[]) => Promise<unknown>>();
 const detail = vi.fn<(...input: unknown[]) => Promise<unknown>>();
 const officialList = vi.fn<(...input: unknown[]) => Promise<unknown>>();
+const networkStatus = vi.fn<(...input: unknown[]) => Promise<unknown>>();
+const openAlerts = vi.fn<(...input: unknown[]) => Promise<unknown>>();
 
 vi.mock('./directory-runtime.js', () => ({
   directoryClient: {
@@ -19,6 +21,13 @@ vi.mock('./directory-runtime.js', () => ({
 vi.mock('./robinhood-runtime.js', () => ({
   robinhoodStockTokenClient: {
     list: (...input: unknown[]) => officialList(...input)
+  }
+}));
+
+vi.mock('./public-monitoring-runtime.js', () => ({
+  publicMonitoringClient: {
+    networkStatus: (...input: unknown[]) => networkStatus(...input),
+    openAlerts: (...input: unknown[]) => openAlerts(...input)
   }
 }));
 
@@ -82,11 +91,29 @@ function renderPage(initialEntry: string) {
   );
 }
 
+beforeEach(() => {
+  networkStatus.mockResolvedValue({
+    networkName: 'Robinhood Chain',
+    chainId: 4663,
+    status: 'healthy',
+    latestObservedBlock: 18_402_117,
+    providerAgreement: 'agreed',
+    accessEnabled: false,
+    checkedAt: '2026-07-24T10:00:00.000Z'
+  });
+  openAlerts.mockResolvedValue({
+    data: [],
+    asOf: '2026-07-24T10:00:00.000Z'
+  });
+});
+
 afterEach(() => {
   cleanup();
   list.mockReset();
   detail.mockReset();
   officialList.mockReset();
+  networkStatus.mockReset();
+  openAlerts.mockReset();
   delete (window as { ethereum?: unknown }).ethereum;
 });
 
@@ -118,6 +145,9 @@ describe('asset dossier page', () => {
     expect(screen.getByText('Not granted')).toBeInTheDocument();
     expect(screen.getByText('Not determined here')).toBeInTheDocument();
     expect(screen.getByText('source-alpha')).toBeInTheDocument();
+    expect(screen.getByText('Live monitoring')).toBeInTheDocument();
+    expect(await screen.findByText('Providers agree')).toBeInTheDocument();
+    expect(screen.getByText('No open alerts returned.')).toBeInTheDocument();
 
     const verifyAll = screen.getByRole('button', { name: 'Verify all' });
     expect(verifyAll).toBeDisabled();
