@@ -18,6 +18,7 @@ import type {
   ReceiptObservationPort
 } from './ports.js';
 import type { RobinhoodStockTokenCatalogPort } from './robinhood-stock-token-routes.js';
+import type { IntelligencePort } from './intelligence-routes.js';
 
 export interface PublicAlertConnection {
   close(): Promise<void>;
@@ -51,6 +52,7 @@ export interface RuntimeDependencies {
   connectReceipts?: (databaseUrl: string) => PublicReceiptConnection;
   connectPublicState?: (databaseUrl: string) => PublicStateConnection;
   economic?: EconomicRuntime;
+  intelligence?: IntelligencePort;
   logger?: FastifyServerOptions['logger'];
   robinhoodStockTokens?: RobinhoodStockTokenCatalogPort;
 }
@@ -117,6 +119,9 @@ export function createApiRuntime(
     app = buildApp({
       logger: dependencies.logger ?? createLoggerOptions(config.LOG_LEVEL),
       operationsSecurityPolicy: config.OPERATIONS_SECURITY,
+      ...(dependencies.intelligence
+        ? { intelligence: dependencies.intelligence }
+        : {}),
       ...(dependencies.robinhoodStockTokens
         ? { robinhoodStockTokens: dependencies.robinhoodStockTokens }
         : {}),

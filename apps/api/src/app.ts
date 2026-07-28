@@ -37,6 +37,10 @@ import {
   registerRobinhoodStockTokenRoutes,
   type RobinhoodStockTokenCatalogPort
 } from './robinhood-stock-token-routes.js';
+import {
+  registerIntelligenceRoutes,
+  type IntelligencePort
+} from './intelligence-routes.js';
 
 type OperationsSecurityRouteOptions = Parameters<
   typeof registerOperationsSecurityRoutes
@@ -45,6 +49,7 @@ type OperationsSecurityRouteOptions = Parameters<
 export interface AppOptions {
   clock?: () => Date;
   economic?: EconomicRouteOptions;
+  intelligence?: IntelligencePort;
   logger?: FastifyServerOptions['logger'];
   operationsSecurity?: Omit<
     OperationsSecurityRouteOptions,
@@ -126,6 +131,14 @@ export function buildApp(options: AppOptions = {}) {
     clock,
     ...(options.robinhoodStockTokens
       ? { source: options.robinhoodStockTokens }
+      : {})
+  });
+  registerIntelligenceRoutes(app, {
+    clock,
+    limiter,
+    ...(options.intelligence ? { intelligence: options.intelligence } : {}),
+    ...(options.robinhoodStockTokens
+      ? { stockTokens: options.robinhoodStockTokens }
       : {})
   });
 

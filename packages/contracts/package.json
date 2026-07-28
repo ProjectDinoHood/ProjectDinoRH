@@ -13,6 +13,7 @@
     "./economic": "./src/economic.ts",
     "./history": "./src/history.ts",
     "./holdings": "./src/holdings.ts",
+    "./intelligence": "./src/intelligence.ts",
     "./local-synthetic-track-b": "./src/local-synthetic-track-b.ts",
     "./manifests": "./src/manifests.ts",
     "./partner-invitation": "./src/partner-invitation.ts",

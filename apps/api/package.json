@@ -17,6 +17,7 @@
     "@project-dino/database": "workspace:*",
     "@project-dino/observation": "workspace:*",
     "fastify": "latest",
+    "openai": "6.49.0",
     "viem": "2.55.2",
     "zod": "latest"
   },

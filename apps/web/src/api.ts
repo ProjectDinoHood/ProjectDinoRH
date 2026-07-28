@@ -41,6 +41,12 @@ import {
   type RobinhoodStockTokenPage,
   type RobinhoodStockTokenQuery
 } from '@project-dino/contracts/robinhood-stock-tokens';
+import {
+  intelligenceRequestSchema,
+  intelligenceResponseSchema,
+  type IntelligenceRequest,
+  type IntelligenceResponse
+} from '@project-dino/contracts/intelligence';
 import type {
   TrackBEligibilityInitiationRequest,
   TrackBEligibilityInitiationResponse,
@@ -66,6 +72,7 @@ export type ApiOperation =
   | 'directory_list'
   | 'directory_detail'
   | 'directory_holdings'
+  | 'intelligence_analyze'
   | 'robinhood_stock_tokens'
   | 'receipt'
   | 'action_preflight'
@@ -81,6 +88,7 @@ const operationLabels: Readonly<Record<ApiOperation, string>> = {
   directory_list: 'Directory list',
   directory_detail: 'Directory asset',
   directory_holdings: 'Directory holdings',
+  intelligence_analyze: 'DINO Intelligence',
   robinhood_stock_tokens: 'Robinhood Stock Token feed',
   receipt: 'Receipt',
   action_preflight: 'Action preflight',
@@ -404,6 +412,44 @@ export function createRobinhoodStockTokenClient(
         response,
         robinhoodStockTokenPageSchema,
         'robinhood_stock_tokens'
+      );
+    }
+  });
+}
+
+export interface IntelligenceClient {
+  analyze(request: IntelligenceRequest): Promise<IntelligenceResponse>;
+}
+
+export function createIntelligenceClient(
+  options: Readonly<{ fetch?: FetchImplementation }> = {}
+): IntelligenceClient {
+  const fetchImplementation = selectedFetch(options.fetch);
+  return Object.freeze({
+    async analyze(input: IntelligenceRequest) {
+      const request = parseRequest(
+        intelligenceRequestSchema,
+        input,
+        'intelligence_analyze'
+      );
+      const response = await fetchSafely(
+        fetchImplementation,
+        '/api/intelligence/analyze',
+        {
+          method: 'POST',
+          headers: {
+            accept: 'application/json',
+            'content-type': 'application/json'
+          },
+          body: JSON.stringify(request)
+        },
+        'intelligence_analyze'
+      );
+      await requireSuccessfulResponse(response, 'intelligence_analyze');
+      return parseJsonResponse(
+        response,
+        intelligenceResponseSchema,
+        'intelligence_analyze'
       );
     }
   });

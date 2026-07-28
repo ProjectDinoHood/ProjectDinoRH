@@ -24,6 +24,7 @@ import {
 } from './receipts-dashboard-page.tsx';
 import { StatusDashboardPage } from './status-dashboard-page.tsx';
 import { SettingsDashboardPage } from './settings-dashboard-page.tsx';
+import { IntelligencePage } from './intelligence-page.tsx';
 import { WalletProvider } from './wallet-context.tsx';
 
 const queryClient = new QueryClient();
@@ -162,6 +163,18 @@ const App = () => (
                   title="Network status"
                 >
                   <StatusDashboardPage />
+                </DashboardView>
+              }
+            />
+            <Route
+              path="/dashboard/intelligence"
+              element={
+                <DashboardView
+                  eyebrow="[ EVIDENCE-BACKED RESEARCH ]"
+                  subtitle="Current sources and explicit uncertainty. Research support only."
+                  title="DINO Intelligence"
+                >
+                  <IntelligencePage />
                 </DashboardView>
               }
             />

@@ -9,6 +9,7 @@ import {
   createUniswapLiveRuntime,
   readUniswapLiveRuntimeConfig
 } from './uniswap-live-runtime.js';
+import { createOpenAIIntelligence } from './openai-intelligence.js';
 
 const config = readServerConfig(process.env);
 const localAppOrigin =
@@ -32,8 +33,10 @@ const economic = uniswapLive
         mode: 'cold',
         nodeEnvironment: config.NODE_ENV ?? 'test'
       });
+const intelligence = createOpenAIIntelligence(process.env);
 const app = createApiRuntime(config, {
   economic,
+  ...(intelligence ? { intelligence } : {}),
   robinhoodStockTokens: new RobinhoodStockTokenSource()
 });
 

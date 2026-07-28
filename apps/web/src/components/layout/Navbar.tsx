@@ -1,9 +1,13 @@
-import React, { useEffect, useState } from 'react';
-import { Menu, X, ArrowUpRight, Wallet } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, Check, Copy, Menu, Wallet, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useMetaMask, shortAddr, type WalletId } from '../../hooks/useMetaMask';
 import { WalletModal } from '../shared/WalletModal';
 import { walletGlyph } from '../shared/WalletBrandIcons';
+
+const contractAddress = '0x9007703f8ec6Eb698A12B94833B45a0cF9369490';
+const dexscreenerUrl =
+  'https://dexscreener.com/robinhood/0x68deef87191404ca5bdab2cf320ab4e3f5f5536a';
 
 const navLinks = [
   { label: 'Thesis', href: '#about' },
@@ -25,6 +29,8 @@ const navLinks = [
 export const Navbar: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [walletModalOpen, setWalletModalOpen] = useState(false);
+  const [contractCopied, setContractCopied] = useState(false);
+  const copiedResetTimer = useRef<number>();
   const { address, walletId, connecting, connect, disconnect } = useMetaMask();
 
   const handleSelectWallet = (id: WalletId) => {
@@ -76,6 +82,29 @@ export const Navbar: React.FC = () => {
     };
   }, []);
 
+  useEffect(
+    () => () => {
+      window.clearTimeout(copiedResetTimer.current);
+    },
+    []
+  );
+
+  const copyContractAddress = () => {
+    if (!navigator.clipboard) return;
+
+    void navigator.clipboard
+      .writeText(contractAddress)
+      .then(() => {
+        setContractCopied(true);
+        window.clearTimeout(copiedResetTimer.current);
+        copiedResetTimer.current = window.setTimeout(
+          () => setContractCopied(false),
+          2000
+        );
+      })
+      .catch(() => undefined);
+  };
+
   const pillStyle: React.CSSProperties = {
     background:
       'linear-gradient(180deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.06) 100%)',
@@ -98,9 +127,9 @@ export const Navbar: React.FC = () => {
     <>
       <header
         data-nav-root
-        className="fixed top-4 left-0 right-0 z-50 pointer-events-none"
+        className="on-dark fixed top-4 left-0 right-0 z-50 pointer-events-none"
       >
-        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-center">
+        <div className="max-w-[1400px] mx-auto flex flex-col items-center justify-center px-4 sm:px-6 lg:px-8">
           <nav
             style={pillStyle}
             className="pointer-events-auto relative flex items-center gap-2 rounded-full border border-white/15 pl-2 pr-2 h-14 w-full max-w-[1180px] overflow-hidden"
@@ -246,6 +275,25 @@ export const Navbar: React.FC = () => {
               </button>
             </div>
           </nav>
+          <a
+            aria-label="Copy DINO contract address and open Dexscreener"
+            className="pointer-events-auto mt-2 inline-flex max-w-full items-center gap-2 overflow-hidden rounded-lg border border-black/30 px-3 py-2 font-mono text-[10px] font-bold tracking-[0.12em] shadow-[0_10px_28px_-16px_rgba(0,0,0,0.95)] transition hover:brightness-110"
+            href={dexscreenerUrl}
+            onClick={copyContractAddress}
+            rel="noreferrer"
+            style={{ backgroundColor: '#ccff00', color: '#0a0a0a' }}
+            target="_blank"
+          >
+            {contractCopied ? (
+              <Check className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <Copy className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <span>{contractCopied ? 'Copied' : 'CA'}</span>
+            <span className="hidden sm:inline">{contractAddress}</span>
+            <span className="sm:hidden">0x9007…9490</span>
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+          </a>
         </div>
       </header>
 

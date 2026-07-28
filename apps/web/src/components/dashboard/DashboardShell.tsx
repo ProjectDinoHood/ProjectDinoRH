@@ -13,7 +13,8 @@ import {
   Compass,
   FileClock,
   Sun,
-  Moon
+  Moon,
+  BrainCircuit
 } from 'lucide-react';
 import { GlyphGrid } from '../shared/GlyphGrid';
 import { toast } from 'sonner';
@@ -33,6 +34,11 @@ const navItems = [
   { to: '/dashboard/explorer', label: 'Asset Details', Icon: Compass },
   { to: '/dashboard/verify', label: 'Portfolio', Icon: ShieldCheck },
   { to: '/dashboard/audit', label: 'Receipts', Icon: FileClock },
+  {
+    to: '/dashboard/intelligence',
+    label: 'DINO Intelligence',
+    Icon: BrainCircuit
+  },
   { to: '/dashboard/settings', label: 'Settings', Icon: Settings }
 ];
 

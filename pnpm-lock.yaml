@@ -62,6 +62,9 @@ importers:
       fastify:
         specifier: latest
         version: 5.10.0
+      openai:
+        specifier: 6.49.0
+        version: 6.49.0(ws@8.21.0)(zod@4.4.3)
       viem:
         specifier: 2.55.2
         version: 2.55.2(typescript@6.0.3)(zod@4.4.3)
@@ -4435,6 +4438,30 @@ packages:
   /on-exit-leak-free@2.1.2:
     resolution: {integrity: sha512-0eJJY6hXLGf1udHwfNftBqH+g73EU4B504nZeKpz1sYRKafAghwxEJunB2O7rDZkL4PGfsMVnTXZ2EjibbqcsA==}
     engines: {node: '>=14.0.0'}
+    dev: false
+
+  /openai@6.49.0(ws@8.21.0)(zod@4.4.3):
+    resolution: {integrity: sha512-aYCc0C6L864eR6WSYIwQGyXriw/nIyZx0ObvhzOEVuk0zoBDpynjSbrionWI7q65B5H8jJX0DXR9snEzM6bfPg==}
+    peerDependencies:
+      '@aws-sdk/credential-provider-node': '>=3.972.0 <4'
+      '@smithy/hash-node': '>=4.3.0 <5'
+      '@smithy/signature-v4': '>=5.4.0 <6'
+      ws: ^8.18.0
+      zod: ^3.25 || ^4.0
+    peerDependenciesMeta:
+      '@aws-sdk/credential-provider-node':
+        optional: true
+      '@smithy/hash-node':
+        optional: true
+      '@smithy/signature-v4':
+        optional: true
+      ws:
+        optional: true
+      zod:
+        optional: true
+    dependencies:
+      ws: 8.21.0
+      zod: 4.4.3
     dev: false
 
   /openapi-types@12.1.3:

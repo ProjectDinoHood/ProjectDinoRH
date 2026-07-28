@@ -12,6 +12,7 @@ import {
   createDirectoryClient,
   createEconomicFlowClient,
   createEconomicPlanClient,
+  createIntelligenceClient,
   createRobinhoodStockTokenClient,
   getAsset,
   getDocuments,
@@ -63,6 +64,53 @@ describe('Robinhood official Stock Token client', () => {
       '/api/robinhood/stock-tokens?limit=24&status=active&query=AAPL',
       { headers: { accept: 'application/json' } }
     );
+  });
+});
+
+describe('DINO Intelligence client', () => {
+  it('submits a bounded token research conversation', async () => {
+    const response = {
+      answer: 'Observed facts\nApple filed its latest annual report.',
+      citations: [
+        {
+          title: 'Apple investor relations',
+          url: 'https://investor.apple.com/'
+        }
+      ],
+      asset: {
+        assetId: bytes32('1'),
+        chainId: 4663,
+        contractAddress: address('2'),
+        name: 'Apple • Robinhood Token',
+        symbol: 'AAPL',
+        status: 'active',
+        source: 'robinhood_official_feed',
+        asOf: '2026-07-27T12:00:00.000Z'
+      },
+      generatedAt: '2026-07-27T12:00:01.000Z',
+      disclaimer: 'Research support only. Not financial advice.'
+    } as const;
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify(response), {
+        status: 200,
+        headers: { 'content-type': 'application/json' }
+      })
+    );
+    const client = createIntelligenceClient({ fetch: fetchMock });
+    const request = {
+      assetId: bytes32('1'),
+      messages: [{ role: 'user' as const, content: 'What changed recently?' }]
+    };
+
+    await expect(client.analyze(request)).resolves.toEqual(response);
+    expect(fetchMock).toHaveBeenCalledWith('/api/intelligence/analyze', {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json'
+      },
+      body: JSON.stringify(request)
+    });
   });
 });
 
