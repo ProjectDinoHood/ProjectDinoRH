@@ -28,6 +28,7 @@ import { IntelligencePage } from './intelligence-page.tsx';
 import { WalletProvider } from './wallet-context.tsx';
 import { PermissionedPoolPage } from './permissioned-pool-page.tsx';
 import { I18nProvider, useI18n } from './i18n.tsx';
+import { StockTokenComparePage } from './stock-token-compare-page.tsx';
 
 const queryClient = new QueryClient();
 const liveUniswapTrading =
@@ -145,6 +146,24 @@ function LocalizedRoutes() {
               title={text('Portfolio', '投资组合')}
             >
               <PortfolioDashboardPage />
+            </DashboardView>
+          }
+        />
+        <Route
+          path="/dashboard/compare"
+          element={
+            <DashboardView
+              eyebrow={text(
+                '[ LIVE PUBLIC MARKET COMPARISON ]',
+                '[ 实时公开市场对比 ]'
+              )}
+              subtitle={text(
+                'Compare finalized, indexed pool observations. Historical data is not an executable quote or recommendation.',
+                '对比已最终确认并编入索引的流动性池观测数据。历史数据并非可执行报价或投资建议。'
+              )}
+              title={text('Compare', '对比')}
+            >
+              <StockTokenComparePage />
             </DashboardView>
           }
         />

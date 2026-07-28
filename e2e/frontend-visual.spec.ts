@@ -70,6 +70,54 @@ async function routePublicData(page: Page) {
       });
       return;
     }
+    if (
+      url.pathname ===
+      `/api/robinhood/stock-tokens/${robinhoodAsset.assetId}/analytics`
+    ) {
+      await route.fulfill({
+        json: {
+          assetId: robinhoodAsset.assetId,
+          chainId: 4663,
+          symbol: robinhoodAsset.symbol,
+          poolAddress: `0x${'5'.repeat(40)}`,
+          stockTokenAddress: robinhoodAsset.contractAddress,
+          usdGAddress: `0x${'6'.repeat(40)}`,
+          feeTier: 10_000,
+          indexedBlock: 18_402_110,
+          indexedBlockHash: bytes32('7'),
+          current: {
+            stockTokenPriceUsdG: '211.4',
+            activeLiquidityRaw: '1234',
+            stockTokenLocked: '10',
+            usdGLocked: '2114',
+            cumulativeStockTokenVolume: '100',
+            cumulativeUsdGVolume: '21140',
+            transactionCount: 42
+          },
+          daily: [
+            {
+              periodStartUnix: 1_785_110_400,
+              stockTokenPriceUsdG: '209.2',
+              stockTokenVolume: '2',
+              usdGVolume: '418.4',
+              swapCount: 2
+            },
+            {
+              periodStartUnix: 1_785_196_800,
+              stockTokenPriceUsdG: '211.4',
+              stockTokenVolume: '3',
+              usdGVolume: '634.2',
+              swapCount: 3
+            }
+          ],
+          asOf: '2026-07-22T18:30:00.000Z',
+          source: 'dino_dual_rpc_index',
+          hasIndexingErrors: false,
+          schemaVersion: '1.0.0'
+        }
+      });
+      return;
+    }
     if (url.pathname === '/api/network/status') {
       await route.fulfill({
         json: {
@@ -154,6 +202,7 @@ test('renders every frozen production route with source-labelled live directory 
     ['/dashboard', 'Overview'],
     ['/dashboard/records?status=active', 'Stock Tokens'],
     ['/dashboard/explorer?asset=asset%3Aa', 'Asset details'],
+    ['/dashboard/compare', 'Compare'],
     ['/dashboard/verify', 'Portfolio'],
     ['/dashboard/disputes', 'Stock Tokens'],
     ['/dashboard/audit', 'Receipts'],
@@ -225,6 +274,7 @@ test('keeps every active route and primary control localized in Simplified Chine
     ['/dashboard', '概览'],
     ['/dashboard/records', '股票代币'],
     ['/dashboard/explorer', '资产详情'],
+    ['/dashboard/compare', '对比'],
     ['/dashboard/verify', '投资组合'],
     ['/dashboard/disputes', '股票代币'],
     ['/dashboard/audit', '交易凭证'],

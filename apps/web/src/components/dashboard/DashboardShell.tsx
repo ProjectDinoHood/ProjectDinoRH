@@ -15,7 +15,8 @@ import {
   Sun,
   Moon,
   BrainCircuit,
-  Droplets
+  Droplets,
+  GitCompareArrows
 } from 'lucide-react';
 import { GlyphGrid } from '../shared/GlyphGrid';
 import { toast } from 'sonner';
@@ -58,6 +59,11 @@ export const DashboardShell: React.FC<ShellProps> = ({
       to: '/dashboard/explorer',
       label: text('Asset Details', '资产详情'),
       Icon: Compass
+    },
+    {
+      to: '/dashboard/compare',
+      label: text('Compare', '对比'),
+      Icon: GitCompareArrows
     },
     {
       to: '/dashboard/verify',
@@ -224,8 +230,8 @@ export const DashboardShell: React.FC<ShellProps> = ({
       </div>
 
       {/* Left rail (desktop) - glassmorphic */}
-      <aside className="hidden md:flex flex-col justify-between fixed left-3 top-3 bottom-3 w-[76px] z-30 py-6 rounded-2xl border border-[var(--dash-border)] overflow-hidden bg-[var(--dash-panel)] backdrop-blur-md">
-        <div className="flex flex-col items-center gap-6">
+      <aside className="hidden md:flex flex-col justify-between fixed left-3 top-3 bottom-3 w-[76px] z-30 py-4 rounded-2xl border border-[var(--dash-border)] overflow-hidden bg-[var(--dash-panel)] backdrop-blur-md">
+        <div className="flex flex-col items-center gap-4">
           <Link
             to="/"
             aria-label={text('Home', '首页')}
