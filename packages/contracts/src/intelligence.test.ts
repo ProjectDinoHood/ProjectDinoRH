@@ -15,6 +15,7 @@ describe('DINO Intelligence contracts', () => {
       })
     ).toEqual({
       assetId,
+      locale: 'en',
       messages: [{ role: 'user', content: 'What are the main risks?' }]
     });
     expect(() =>
@@ -23,6 +24,16 @@ describe('DINO Intelligence contracts', () => {
         messages: [{ role: 'assistant', content: 'Unprompted answer' }]
       })
     ).toThrow();
+  });
+
+  it('accepts an explicit Simplified Chinese response locale', () => {
+    expect(
+      intelligenceRequestSchema.parse({
+        assetId,
+        locale: 'zh-CN',
+        messages: [{ role: 'user', content: '主要风险有哪些？' }]
+      }).locale
+    ).toBe('zh-CN');
   });
 
   it('requires evidence and the fixed research disclaimer', () => {

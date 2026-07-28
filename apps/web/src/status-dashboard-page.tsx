@@ -7,9 +7,11 @@ import {
   ShieldAlert
 } from 'lucide-react';
 import { getNetworkStatus, getOpenAlerts } from './api.js';
-import { formatDateTime, titleCase } from './display.js';
+import { enumLabel, formatDateTime } from './display.js';
+import { useI18n } from './i18n';
 
 export function StatusDashboardPage() {
+  const { locale, text } = useI18n();
   const network = useQuery({
     queryKey: ['network'],
     queryFn: getNetworkStatus
@@ -26,47 +28,47 @@ export function StatusDashboardPage() {
         <div className="overflow-hidden rounded-xl border border-[var(--dash-border)] bg-[var(--dash-panel)] backdrop-blur-md">
           <div className="border-b border-[var(--dash-border-2)] px-4 py-3">
             <div className="font-mono text-[10px] uppercase tracking-widest text-[var(--dash-t3)]">
-              Configured network
+              {text('Configured network', '已配置网络')}
             </div>
             <h3 className="mt-1 text-sm font-semibold text-[var(--dash-text)]">
-              {network.data?.networkName ?? 'Unavailable'}
+              {network.data?.networkName ?? text('Unavailable', '不可用')}
             </h3>
           </div>
           <div className="divide-y divide-[var(--dash-border-2)]">
             <StatusRow
               Icon={Activity}
-              label="State"
+              label={text('State', '状态')}
               value={
                 network.data
-                  ? titleCase(network.data.status)
+                  ? enumLabel(network.data.status, locale)
                   : network.isError
-                    ? 'Unavailable'
-                    : 'Checking'
+                    ? text('Unavailable', '不可用')
+                    : text('Checking', '检查中')
               }
             />
             <StatusRow
               Icon={Radio}
-              label="Provider agreement"
+              label={text('Provider agreement', '提供商一致性')}
               value={
                 network.data
-                  ? titleCase(network.data.providerAgreement)
-                  : 'Unknown'
+                  ? enumLabel(network.data.providerAgreement, locale)
+                  : text('Unknown', '未知')
               }
             />
             <StatusRow
               Icon={Database}
-              label="Latest block"
+              label={text('Latest block', '最新区块')}
               value={
                 network.data?.latestObservedBlock === null ||
                 network.data?.latestObservedBlock === undefined
-                  ? 'Unavailable'
+                  ? text('Unavailable', '不可用')
                   : String(network.data.latestObservedBlock)
               }
             />
             <StatusRow
               Icon={LockKeyhole}
-              label="Transaction access"
-              value="Disabled"
+              label={text('Transaction access', '交易权限')}
+              value={text('Disabled', '已禁用')}
             />
           </div>
           {network.data ? (
@@ -74,7 +76,8 @@ export function StatusDashboardPage() {
               className="block border-t border-[var(--dash-border-2)] px-4 py-2.5 font-mono text-[10px] uppercase tracking-widest text-[var(--dash-t3)]"
               dateTime={network.data.checkedAt}
             >
-              Checked {formatDateTime(network.data.checkedAt)}
+              {text('Checked', '检查时间：')}{' '}
+              {formatDateTime(network.data.checkedAt, locale)}
             </time>
           ) : null}
         </div>
@@ -83,20 +86,23 @@ export function StatusDashboardPage() {
         <div className="overflow-hidden rounded-xl border border-[var(--dash-border)] bg-[var(--dash-panel)] backdrop-blur-md">
           <div className="border-b border-[var(--dash-border-2)] px-4 py-3">
             <div className="font-mono text-[10px] uppercase tracking-widest text-[var(--dash-t3)]">
-              Public monitoring
+              {text('Public monitoring', '公共监控')}
             </div>
             <h3 className="mt-1 text-sm font-semibold text-[var(--dash-text)]">
-              Open alerts
+              {text('Open alerts', '未关闭的警报')}
             </h3>
           </div>
           {alerts.isPending ? (
             <p className="px-4 py-8 text-center text-[13px] text-[var(--dash-t3)]">
-              Loading configured monitoring state…
+              {text(
+                'Loading configured monitoring state…',
+                '正在加载已配置的监控状态…'
+              )}
             </p>
           ) : null}
           {alerts.isError ? (
             <p className="px-4 py-8 text-center text-[13px] text-[var(--dash-t3)]">
-              The alert store is not configured.
+              {text('The alert store is not configured.', '尚未配置警报存储。')}
             </p>
           ) : null}
           <div className="divide-y divide-[var(--dash-border-2)]">
@@ -108,18 +114,22 @@ export function StatusDashboardPage() {
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#f0b429]" />
                 <div className="min-w-0 flex-1">
                   <div className="text-[12.5px] font-medium text-[var(--dash-text)]">
-                    {titleCase(alert.type)}
+                    {enumLabel(alert.type, locale)}
                   </div>
                   <div className="mt-0.5 font-mono text-[10px] uppercase tracking-widest text-[var(--dash-t3)]">
-                    {alert.assetId ?? 'Network'} · {alert.severity} ·{' '}
-                    {formatDateTime(alert.openedAt)}
+                    {alert.assetId ?? text('Network', '网络')} ·{' '}
+                    {enumLabel(alert.severity, locale)} ·{' '}
+                    {formatDateTime(alert.openedAt, locale)}
                   </div>
                 </div>
               </div>
             ))}
             {alerts.data?.data.length === 0 ? (
               <p className="px-4 py-8 text-center text-[13px] text-[var(--dash-t3)]">
-                No open alerts were returned.
+                {text(
+                  'No open alerts were returned.',
+                  '当前没有未关闭的警报。'
+                )}
               </p>
             ) : null}
           </div>

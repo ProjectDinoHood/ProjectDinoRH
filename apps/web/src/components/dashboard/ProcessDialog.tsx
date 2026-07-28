@@ -9,11 +9,17 @@ import React, {
 } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CheckCircle2, Copy, Loader2, X } from 'lucide-react';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle
+} from '@/components/ui/dialog';
 import { VisuallyHidden } from '@radix-ui/react-visually-hidden';
 import { toast } from 'sonner';
 import type { ProcessFlow } from './processFlows';
 import { cn } from '@/lib/utils';
+import { useI18n } from '@/i18n';
 
 interface ProcessContextValue {
   run: (flow: ProcessFlow, onDone?: () => void) => void;
@@ -60,6 +66,7 @@ const ProcessDialog: React.FC<{
   flow: ProcessFlow | null;
   onClose: () => void;
 }> = ({ flow, onClose }) => {
+  const { text } = useI18n();
   const [current, setCurrent] = useState(0);
   const [done, setDone] = useState(false);
   const [visibleStreams, setVisibleStreams] = useState<
@@ -123,6 +130,12 @@ const ProcessDialog: React.FC<{
       >
         <VisuallyHidden>
           <DialogTitle>{flow?.title ?? 'Process'}</DialogTitle>
+          <DialogDescription>
+            {text(
+              'Follow the displayed steps and review the result before closing.',
+              '按照显示的步骤操作，并在关闭前核对结果。'
+            )}
+          </DialogDescription>
         </VisuallyHidden>
         {flow && (
           <motion.div

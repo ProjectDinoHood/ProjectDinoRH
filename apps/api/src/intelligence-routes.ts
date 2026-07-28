@@ -17,6 +17,7 @@ import type { RobinhoodStockTokenCatalogPort } from './robinhood-stock-token-rou
 export interface IntelligencePort {
   analyze(input: {
     asset: IntelligenceAsset;
+    locale: 'en' | 'zh-CN';
     messages: readonly IntelligenceMessage[];
   }): Promise<{
     answer: string;
@@ -79,6 +80,7 @@ export function registerIntelligenceRoutes(
       };
       const result = await options.intelligence.analyze({
         asset,
+        locale: parsed.data.locale,
         messages: parsed.data.messages
       });
       const citations =
@@ -86,7 +88,10 @@ export function registerIntelligenceRoutes(
           ? result.citations
           : [
               {
-                title: 'Robinhood official Stock Token feed',
+                title:
+                  parsed.data.locale === 'zh-CN'
+                    ? 'Robinhood 官方股票代币数据源'
+                    : 'Robinhood official Stock Token feed',
                 url: ROBINHOOD_STOCK_TOKEN_SOURCE_URL
               }
             ];
@@ -96,7 +101,10 @@ export function registerIntelligenceRoutes(
         citations,
         asset,
         generatedAt: now,
-        disclaimer: 'Research support only. Not financial advice.'
+        disclaimer:
+          parsed.data.locale === 'zh-CN'
+            ? '仅供研究参考，不构成投资建议。'
+            : 'Research support only. Not financial advice.'
       });
     } catch {
       return reply.code(503).send({ error: 'intelligence_unavailable' });

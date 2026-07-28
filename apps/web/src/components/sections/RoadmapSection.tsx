@@ -3,6 +3,7 @@ import { motion, useScroll, useTransform } from 'framer-motion';
 import { SectionLabel } from '@/components/shared/SectionLabel';
 import { FadeInOnScroll } from '@/components/shared/FadeInOnScroll';
 import { CornerMarkers } from '@/components/shared/CornerMarkers';
+import { useI18n } from '@/i18n';
 
 type Sprint = { id: string; title: string; body: string };
 type Phase = { number: string; name: string; sprints: Sprint[] };
@@ -115,6 +116,59 @@ const phases: Phase[] = [
   }
 ];
 
+const roadmapZh: Record<string, string> = {
+  'Verified baseline': '已验证的基础版本',
+  'Freeze the product boundary': '锁定产品边界',
+  'Non-custodial routing only: no wrapper, custody, protocol fee, staking, signer, relay, broadcaster, or DINO-controlled asset lock.':
+    '仅提供非托管路由：不封装、不托管、不收取协议费、不质押，也不充当签名方、中继方或广播方，并且不设置由 DINO 控制的资产锁。',
+  'Lock the visual baseline': '锁定视觉基准',
+  'Record the exact source, asset, screenshot, browser, and responsive references so interface drift stays measurable.':
+    '记录准确的数据来源、素材、截图、浏览器和响应式界面参考，使界面偏差始终可以量化。',
+  'Establish false-by-default capabilities': '建立默认关闭的功能机制',
+  'Production bindings and economic actions remain disabled until their independent evidence and owner-controlled gates pass.':
+    '在各项独立证据和负责人控制的门槛通过前，生产环境绑定和交易操作始终保持禁用。',
+  'Public data foundation': '公开数据基础',
+  'Approved contract schemas': '经批准的合约数据结构',
+  'Bound contract identity, metadata, source agreement, reference blocks, freshness, and explicit failure states.':
+    '明确约束合约身份、元数据、来源一致性、参考区块、数据时效性和具体失败状态。',
+  'Holdings and receipt evidence': '持仓与交易凭证',
+  'Read supported public balances at one exact block and expose source-labelled transaction finality without ownership claims.':
+    '在指定区块读取受支持的公开余额，并展示标明来源的交易最终确认状态，但不作出所有权声明。',
+  'Privacy by non-receipt': '通过不接收数据保护隐私',
+  'Reject private eligibility evidence, keys, signatures, raw provider payloads, arbitrary calldata, and wallet-owner mappings.':
+    '拒绝接收私密资格证明、密钥、签名、提供商原始响应、任意调用数据以及钱包与所有者的映射关系。',
+  'Synthetic router API': '模拟路由 API',
+  'Session-bound eligibility': '会话限定的交易资格',
+  'A protected handoff returns only a bounded decision. Separate cookie and tab tokens prevent cross-tab plan access.':
+    '受保护的资格交接只返回范围明确的决定。独立的 Cookie 与标签页令牌可防止跨标签页访问交易计划。',
+  'Neutral venue comparison': '中立的交易场所比较',
+  'One approved on-chain DEX adapter returns a bounded quote under a fixed policy.':
+    '一个已配置允许的链上 DEX 适配器按照固定策略返回范围明确的报价。',
+  'Wallet-only transaction plans': '仅供钱包使用的交易计划',
+  'Prepared requests are zero-value, short-lived, exact, and retrievable only by the session that created them. No signing or broadcast endpoint exists.':
+    '准备好的请求不转移原生代币、有效期短且内容精确，并且只能由创建它们的会话获取。系统不提供签名或广播端点。',
+  'Customer interface': '客户界面',
+  'Design-exact public experience': '严格遵循设计的公开体验',
+  'Keep the approved composition and responsive system while replacing demo claims with validated directory, holdings, and receipt states.':
+    '保留经批准的界面构成和响应式系统，同时用经过验证的目录、持仓和交易凭证状态替换演示性内容。',
+  'Bounded wallet session': '范围受控的钱包会话',
+  'Passive account and chain discovery plus click-triggered connection only. No login signature, chain switching, or send method.':
+    '仅被动发现账户和网络，并只允许用户点击后连接。不要求登录签名，不切换网络，也不提供发送方法。',
+  'Reviewed transaction flow': '经审核的交易流程',
+  'After frontend verification, add the guarded amount, eligibility, quote, selection, approval, wallet review, submission, and receipt states.':
+    '前端验证完成后，加入受保护的金额输入、资格审核、报价、选择、授权、钱包审核、提交和交易凭证状态。',
+  'Owner-controlled release': '由负责人控制的发布',
+  'Bind exact production dependencies': '绑定准确的生产环境依赖',
+  'Approve token sources, the direct on-chain liquidity pools and router, RPC, liquidity, finality policy, and release evidence without broadening scope.':
+    '在不扩大产品范围的前提下，批准代币来源、链上直连流动性池与路由器、RPC、流动性、最终确认策略和发布证据。',
+  'Complete security and customer evidence': '完成安全与客户保障证据',
+  'Run fork or testnet validation, independent security review, accessibility evidence, legal and privacy approval, and launch-readiness gates.':
+    '完成分叉环境或测试网验证、独立安全审查、无障碍验证、法律与隐私审批，以及上线就绪门槛检查。',
+  'Activate only with owner authority': '仅在负责人授权后启用',
+  'Deployment, funding, production configuration, release, and activation remain separate explicit actions and are not inferred from passing code tests.':
+    '部署、注资、生产配置、发布和启用始终是相互独立且必须明确执行的操作，不能仅因代码测试通过而自动发生。'
+};
+
 // SVG path: a serpentine "ghost road" winding down. viewBox 200 wide, height grows per phase.
 // We compute checkpoint Y positions so cards align with the path.
 const PHASE_GAP = 520; // vertical px per phase (desktop)
@@ -164,6 +218,7 @@ const checkpointY = (i: number, gap: number, topPad: number) =>
   topPad + i * gap;
 
 export const RoadmapSection: React.FC = () => {
+  const { text } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
   const isStacked = useRoadmapStacked();
   const topPad = isStacked ? TOP_PAD_STACKED : TOP_PAD;
@@ -206,23 +261,26 @@ export const RoadmapSection: React.FC = () => {
         <div className="grid lg:grid-cols-2 gap-8 lg:gap-16 mb-6 lg:mb-24">
           <FadeInOnScroll>
             <div>
-              <SectionLabel text="ROADMAP" className="mb-4" />
+              <SectionLabel text={text('ROADMAP', '路线图')} className="mb-4" />
               <h2 className="text-2xl md:text-3xl lg:text-4xl font-bold leading-tight text-gradient uppercase">
-                From frozen boundary to owner-controlled launch - five verified
-                stages, no silent activation.
+                {text(
+                  'From frozen boundary to owner-controlled launch - five verified stages, no silent activation.',
+                  '从锁定产品边界到由负责人授权上线——五个经过验证的阶段，不会静默启用。'
+                )}
               </h2>
             </div>
           </FadeInOnScroll>
           <FadeInOnScroll delay={0.1}>
             <div className="max-w-md lg:mt-2">
               <p className="text-[#888] text-sm leading-relaxed">
-                Each stage must pass fresh tests and independent verification.
-                Implementation readiness never enables production or grants
-                authority to use real wallets, funds, contracts, or providers.
+                {text(
+                  'Each stage must pass fresh tests and independent verification. Implementation readiness never enables production or grants authority to use real wallets, funds, contracts, or providers.',
+                  '每个阶段都必须通过最新测试和独立验证。代码达到就绪状态并不代表生产环境会自动启用，也不会因此获得使用真实钱包、资金、合约或服务提供商的权限。'
+                )}
               </p>
               <div className="mt-6 flex items-center gap-3 font-mono text-[10px] tracking-[0.2em] text-[#666] uppercase">
                 <span className="inline-block w-8 h-px bg-white/40" />
-                <span>SCROLL TO TRAVERSE</span>
+                <span>{text('SCROLL TO TRAVERSE', '滚动查看路线图')}</span>
               </div>
             </div>
           </FadeInOnScroll>
@@ -340,10 +398,10 @@ export const RoadmapSection: React.FC = () => {
                 >
                   <FadeInOnScroll direction={isRight ? 'right' : 'left'}>
                     <div className="font-mono text-[10px] text-[#666] tracking-[0.25em] mb-2">
-                      PHASE {phase.number} / 05
+                      {text('PHASE', '阶段')} {phase.number} / 05
                     </div>
                     <h3 className="text-lg md:text-xl font-bold text-white uppercase leading-tight">
-                      {phase.name}
+                      {text(phase.name, roadmapZh[phase.name])}
                     </h3>
                     <div
                       className={`mt-3 h-px bg-gradient-to-r ${
@@ -374,10 +432,10 @@ export const RoadmapSection: React.FC = () => {
                   {/* Mobile phase title */}
                   <div className="lg:hidden mb-4 text-center bg-black py-4 px-3 border border-[#222] shadow-[0_0_0_12px_hsl(var(--background))]">
                     <div className="font-mono text-[10px] text-[#666] tracking-[0.25em] mb-1">
-                      PHASE {phase.number} / 05
+                      {text('PHASE', '阶段')} {phase.number} / 05
                     </div>
                     <h3 className="text-base font-bold text-white uppercase">
-                      {phase.name}
+                      {text(phase.name, roadmapZh[phase.name])}
                     </h3>
                   </div>
 
@@ -402,11 +460,11 @@ export const RoadmapSection: React.FC = () => {
                               {sprint.id}
                             </span>
                             <h4 className="text-xs font-bold text-white uppercase leading-snug flex-1">
-                              {sprint.title}
+                              {text(sprint.title, roadmapZh[sprint.title])}
                             </h4>
                           </div>
                           <p className="text-xs text-[#888] leading-relaxed mt-2">
-                            {sprint.body}
+                            {text(sprint.body, roadmapZh[sprint.body])}
                           </p>
                         </div>
                       </FadeInOnScroll>
@@ -423,12 +481,13 @@ export const RoadmapSection: React.FC = () => {
           <div className="border-t border-[#333] pt-10 lg:pt-14 mt-16 lg:mt-24">
             <div className="grid lg:grid-cols-[280px_1fr] gap-8 lg:gap-12">
               <div className="font-mono text-xs text-[#666] tracking-[0.2em]">
-                GOAL
+                {text('GOAL', '目标')}
               </div>
               <p className="text-base md:text-lg text-white leading-relaxed max-w-2xl">
-                Connect → Read → Quote → Wallet review. DINO prepares bounded
-                transaction requests; the user&apos;s wallet alone signs and
-                broadcasts them.
+                {text(
+                  "Connect → Read → Quote → Wallet review. DINO prepares bounded transaction requests; the user's wallet alone signs and broadcasts them.",
+                  '连接 → 读取 → 报价 → 钱包审核。DINO 准备范围明确的交易请求；只有用户的钱包能够签名并广播。'
+                )}
               </p>
             </div>
           </div>

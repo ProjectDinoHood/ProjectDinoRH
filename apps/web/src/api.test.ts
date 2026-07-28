@@ -101,6 +101,7 @@ describe('DINO Intelligence client', () => {
     const client = createIntelligenceClient({ fetch: fetchMock });
     const request = {
       assetId: bytes32('1'),
+      locale: 'en' as const,
       messages: [{ role: 'user' as const, content: 'What changed recently?' }]
     };
 

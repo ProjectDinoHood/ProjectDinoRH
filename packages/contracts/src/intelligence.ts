@@ -15,6 +15,7 @@ export const intelligenceMessageSchema = z
 export const intelligenceRequestSchema = z
   .object({
     assetId: z.string().regex(/^0x[a-f0-9]{64}$/),
+    locale: z.enum(['en', 'zh-CN']).default('en'),
     messages: z
       .array(intelligenceMessageSchema)
       .min(1)
@@ -51,7 +52,10 @@ export const intelligenceResponseSchema = z
     citations: z.array(intelligenceCitationSchema).min(1).max(20),
     asset: intelligenceAssetSchema,
     generatedAt: z.iso.datetime(),
-    disclaimer: z.literal('Research support only. Not financial advice.')
+    disclaimer: z.enum([
+      'Research support only. Not financial advice.',
+      '仅供研究参考，不构成投资建议。'
+    ])
   })
   .strict();
 

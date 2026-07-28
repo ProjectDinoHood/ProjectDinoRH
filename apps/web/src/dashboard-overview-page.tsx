@@ -5,7 +5,8 @@ import { Link } from 'react-router-dom';
 import { getNetworkStatus } from './api.js';
 import { directoryClient } from './directory-runtime.js';
 import { robinhoodStockTokenClient } from './robinhood-runtime.js';
-import { formatDateTime } from './display.js';
+import { enumLabel, formatDateTime } from './display.js';
+import { useI18n, type Locale } from './i18n';
 
 /* ------------------------------------------------------------------ */
 /* Shared primitives                                                   */
@@ -27,12 +28,6 @@ function Dot({ tone }: { tone: Tone }) {
       style={{ background: toneColor[tone] }}
     />
   );
-}
-
-function titleCase(value: string) {
-  return value
-    .replaceAll('_', ' ')
-    .replace(/^./, (letter) => letter.toUpperCase());
 }
 
 function companyName(name: string) {
@@ -136,7 +131,7 @@ type EtParts = {
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-function getEtParts(now: Date): EtParts {
+function getEtParts(now: Date, locale: Locale): EtParts {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: 'America/New_York',
     hour12: false,
@@ -153,20 +148,51 @@ function getEtParts(now: Date): EtParts {
   const hour = Number(get('hour')) % 24;
   const minute = Number(get('minute'));
   const second = get('second');
+  const dateLabel = new Intl.DateTimeFormat(locale, {
+    timeZone: 'America/New_York',
+    weekday: 'short',
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit'
+  }).format(now);
   return {
     weekday: Math.max(0, WEEKDAYS.indexOf(get('weekday'))),
     minutes: hour * 60 + minute,
     clock: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:${second}`,
-    dateLabel: `${get('weekday')} ${get('month')} ${get('day')}, ${get('year')}`
+    dateLabel
   };
 }
 
 const SEGMENTS = [
-  { key: 'overnight-a', label: 'Overnight', from: 0, to: 240 },
-  { key: 'pre', label: 'Pre-market', from: 240, to: 570 },
-  { key: 'market', label: 'Market', from: 570, to: 960 },
-  { key: 'after', label: 'After-hours', from: 960, to: 1200 },
-  { key: 'overnight-b', label: 'Overnight', from: 1200, to: 1440 }
+  {
+    key: 'overnight-a',
+    label: 'Overnight',
+    labelZh: '夜盘',
+    from: 0,
+    to: 240
+  },
+  { key: 'pre', label: 'Pre-market', labelZh: '盘前', from: 240, to: 570 },
+  {
+    key: 'market',
+    label: 'Market',
+    labelZh: '常规交易时段',
+    from: 570,
+    to: 960
+  },
+  {
+    key: 'after',
+    label: 'After-hours',
+    labelZh: '盘后',
+    from: 960,
+    to: 1200
+  },
+  {
+    key: 'overnight-b',
+    label: 'Overnight',
+    labelZh: '夜盘',
+    from: 1200,
+    to: 1440
+  }
 ] as const;
 
 function isClosed(weekday: number, minutes: number) {
@@ -183,40 +209,72 @@ function minutesUntilSundayOpen(weekday: number, minutes: number) {
   return 1200 - minutes; // Sunday before 20:00
 }
 
-function formatSpan(totalMinutes: number) {
+function formatSpan(totalMinutes: number, locale: Locale) {
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
+  if (locale === 'zh-CN') {
+    if (hours <= 0) return `${minutes} 分钟`;
+    return minutes > 0 ? `${hours} 小时 ${minutes} 分钟` : `${hours} 小时`;
+  }
   if (hours <= 0) return `${minutes}m`;
-  return `${hours}h ${String(minutes).padStart(2, '0')}m`;
+  return minutes > 0
+    ? `${hours}h ${String(minutes).padStart(2, '0')}m`
+    : `${hours}h`;
 }
 
-function sessionState(weekday: number, minutes: number) {
+function sessionState(weekday: number, minutes: number, locale: Locale) {
   if (isClosed(weekday, minutes)) {
+    const remaining = formatSpan(
+      minutesUntilSundayOpen(weekday, minutes),
+      locale
+    );
     return {
-      label: 'Closed',
+      label: locale === 'zh-CN' ? '休市' : 'Closed',
       tone: 'off' as Tone,
-      detail: `Overnight opens in ${formatSpan(minutesUntilSundayOpen(weekday, minutes))}`
+      detail:
+        locale === 'zh-CN'
+          ? `距离夜盘开盘还有 ${remaining}`
+          : `Overnight opens in ${remaining}`
     };
   }
   const segment =
     SEGMENTS.find((s) => minutes >= s.from && minutes < s.to) ?? SEGMENTS[0];
   const next = SEGMENTS.find((s) => s.from === segment.to);
-  const nextLabel = next ? next.label : 'Overnight';
+  const segmentLabel = locale === 'zh-CN' ? segment.labelZh : segment.label;
+  const nextLabel = next
+    ? locale === 'zh-CN'
+      ? next.labelZh
+      : next.label
+    : locale === 'zh-CN'
+      ? '夜盘'
+      : 'Overnight';
   return {
-    label: segment.label,
+    label: segmentLabel,
     tone: (segment.key === 'market' ? 'ok' : 'warn') as Tone,
-    detail: `${nextLabel} in ${formatSpan(segment.to - minutes)}`
+    detail:
+      locale === 'zh-CN'
+        ? `距离${nextLabel}还有 ${formatSpan(segment.to - minutes, locale)}`
+        : `${nextLabel} in ${formatSpan(segment.to - minutes, locale)}`
   };
 }
 
-function relativeLabel(iso: string, now: Date) {
+function relativeLabel(iso: string, now: Date, locale: Locale) {
   const seconds = Math.max(
     0,
     Math.floor((now.getTime() - new Date(iso).getTime()) / 1000)
   );
+  if (locale === 'zh-CN') {
+    if (seconds < 60) return `${seconds} 秒前`;
+    if (seconds < 3600) return `${Math.floor(seconds / 60)} 分钟前`;
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    return minutes > 0 ? `${hours} 小时 ${minutes} 分钟前` : `${hours} 小时前`;
+  }
   if (seconds < 60) return `${seconds}s ago`;
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-  return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m ago`;
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return minutes > 0 ? `${hours}h ${minutes}m ago` : `${hours}h ago`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -234,10 +292,11 @@ function SessionHero({
   networkValue: string;
   networkTone: Tone;
 }) {
+  const { locale, text } = useI18n();
   const now = useNow(1000);
-  const et = getEtParts(now);
+  const et = getEtParts(now, locale);
   const closed = isClosed(et.weekday, et.minutes);
-  const state = sessionState(et.weekday, et.minutes);
+  const state = sessionState(et.weekday, et.minutes, locale);
   const needle = (et.minutes / 1440) * 100;
 
   return (
@@ -246,7 +305,7 @@ function SessionHero({
         {/* Clock */}
         <div>
           <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--dash-t3)]">
-            Session clock · New York
+            {text('Session clock · New York', '交易时段时钟 · 纽约')}
           </div>
           <div className="mt-1.5 flex items-baseline gap-3">
             <span className="font-mono text-[40px] font-semibold leading-none tabular-nums tracking-tight text-[var(--dash-text)] sm:text-[46px]">
@@ -272,14 +331,14 @@ function SessionHero({
 
         {/* Right stats */}
         <div className="grid grid-cols-3 gap-2.5 lg:w-[380px]">
-          <HeroStat label="Tokens" value={tokenTotal} />
+          <HeroStat label={text('Tokens', '股票代币')} value={tokenTotal} />
           <HeroStat
-            label="Feed"
-            value={feedAsOf ? relativeLabel(feedAsOf, now) : '—'}
-            title={feedAsOf ? formatDateTime(feedAsOf) : undefined}
+            label={text('Feed', '数据源')}
+            value={feedAsOf ? relativeLabel(feedAsOf, now, locale) : '—'}
+            title={feedAsOf ? formatDateTime(feedAsOf, locale) : undefined}
           />
           <HeroStat
-            label="Network"
+            label={text('Network', '网络')}
             tone={networkTone}
             value={networkValue}
             testId="network-state"
@@ -337,7 +396,7 @@ function SessionHero({
               }}
               className="font-mono text-[9px] uppercase tracking-[0.1em] text-[var(--dash-t3)]"
             >
-              {segment.label}
+              {locale === 'zh-CN' ? segment.labelZh : segment.label}
             </span>
           ))}
         </div>
@@ -433,13 +492,17 @@ function RouteTrack({ live }: { live: boolean }) {
 }
 
 function RouteGate({ open }: { open: boolean }) {
+  const { text } = useI18n();
   return (
     <div
       className="flex shrink-0 flex-col items-center gap-1"
       title={
         open
-          ? 'Execution gate open'
-          : 'Execution gate — fail-closed until every production gate passes'
+          ? text('Execution gate open', '执行校验门已开启')
+          : text(
+              'Execution gate — fail-closed until every production gate passes',
+              '执行校验门——所有生产环境校验通过前默认拒绝'
+            )
       }
     >
       <div
@@ -465,7 +528,7 @@ function RouteGate({ open }: { open: boolean }) {
         </div>
       </div>
       <span className="font-mono text-[8.5px] uppercase tracking-[0.12em] text-[var(--dash-t3)]">
-        gate
+        {text('gate', '校验门')}
       </span>
     </div>
   );
@@ -478,41 +541,55 @@ function OrderRoute({
   accessEnabled: boolean | undefined;
   chainId: number | undefined;
 }) {
+  const { text } = useI18n();
   const open = accessEnabled === true;
   return (
     <div className="overflow-hidden rounded-xl border border-[var(--dash-border)] bg-[var(--dash-panel)] backdrop-blur-md">
       <div className="flex items-center justify-between gap-3 border-b border-[var(--dash-border-2)] px-4 py-3 sm:px-5">
         <h3 className="text-sm font-semibold text-[var(--dash-text)]">
-          Order route
+          {text('Order route', '交易路径')}
         </h3>
         <span
           className="font-mono text-[10px] uppercase tracking-[0.12em]"
           style={{ color: open ? 'var(--dash-accent)' : 'var(--dash-t3)' }}
         >
-          {open ? 'Live' : 'Fail-closed until every gate passes'}
+          {open
+            ? text('Live', '实时')
+            : text(
+                'Fail-closed until every gate passes',
+                '所有校验通过前默认拒绝'
+              )}
         </span>
       </div>
       <div className="overflow-x-auto px-4 py-4 sm:px-5">
         <div className="flex min-w-[720px] items-center gap-3">
           <RouteNode
-            label="Your wallet"
-            sub="self-custody · you sign"
+            label={text('Your wallet', '您的钱包')}
+            sub={text('self-custody · you sign', '自托管 · 由您签名')}
             tone="ok"
           />
           <RouteTrack live />
-          <RouteNode label="DINO router" sub="validates · bounds" tone="ok" />
+          <RouteNode
+            label={text('DINO router', 'DINO 路由器')}
+            sub={text('validates · bounds', '校验 · 限定范围')}
+            tone="ok"
+          />
           <RouteTrack live />
           <RouteGate open={open} />
           <RouteTrack live={open} />
           <RouteNode
-            label="Liquidity pool"
-            sub="direct on-chain quote"
+            label={text('Liquidity pool', '流动性池')}
+            sub={text('direct on-chain quote', '直接链上报价')}
             tone={open ? 'ok' : 'off'}
           />
           <RouteTrack live={open} />
           <RouteNode
             label="Robinhood Chain"
-            sub={chainId ? `settlement · ${chainId}` : 'settlement'}
+            sub={
+              chainId
+                ? `${text('settlement', '结算')} · ${chainId}`
+                : text('settlement', '结算')
+            }
             tone={open ? 'ok' : 'off'}
           />
         </div>
@@ -552,30 +629,44 @@ type BsTx = {
   to?: { hash?: string | null; name?: string | null } | null;
 };
 
-const METHOD_LABELS: Record<string, string> = {
-  approve: 'Token approval',
-  transfer: 'Token transfer',
-  transferFrom: 'Token transfer',
-  multicall: 'Swap · multicall',
-  swap: 'Swap',
-  execute: 'Execute order',
-  mint: 'Mint',
-  deposit: 'Deposit',
-  withdraw: 'Withdraw'
+const METHOD_LABELS: Record<string, { en: string; zh: string }> = {
+  approve: { en: 'Token approval', zh: '代币授权' },
+  transfer: { en: 'Token transfer', zh: '代币转账' },
+  transferFrom: { en: 'Token transfer', zh: '代币转账' },
+  multicall: { en: 'Swap · multicall', zh: '兑换 · 多重调用' },
+  swap: { en: 'Swap', zh: '兑换' },
+  execute: { en: 'Execute order', zh: '执行订单' },
+  mint: { en: 'Mint', zh: '铸造' },
+  deposit: { en: 'Deposit', zh: '存入' },
+  withdraw: { en: 'Withdraw', zh: '提取' }
 };
 
-function txTitle(tx: BsTx, resolvedTarget?: string | null) {
+function txTitle(
+  tx: BsTx,
+  resolvedTarget: string | null | undefined,
+  locale: Locale
+) {
   const method = tx.method && !tx.method.startsWith('0x') ? tx.method : null;
   const types = tx.transaction_types ?? [];
   const base = method
-    ? (METHOD_LABELS[method] ?? `${method}()`)
+    ? locale === 'zh-CN'
+      ? (METHOD_LABELS[method]?.zh ?? `${method}()`)
+      : (METHOD_LABELS[method]?.en ?? `${method}()`)
     : types.includes('token_transfer')
-      ? 'Token transfer'
+      ? locale === 'zh-CN'
+        ? '代币转账'
+        : 'Token transfer'
       : types.includes('coin_transfer')
-        ? 'ETH transfer'
+        ? locale === 'zh-CN'
+          ? 'ETH 转账'
+          : 'ETH transfer'
         : types.includes('contract_creation')
-          ? 'Contract deployed'
-          : 'Contract call';
+          ? locale === 'zh-CN'
+            ? '合约已部署'
+            : 'Contract deployed'
+          : locale === 'zh-CN'
+            ? '合约调用'
+            : 'Contract call';
   const target =
     resolvedTarget ||
     tx.to?.name ||
@@ -589,18 +680,22 @@ function weiToEth(wei?: string | null) {
   return Number.isFinite(numeric) ? numeric / 1e18 : 0;
 }
 
-function formatEthAmount(eth: number) {
+function formatEthAmount(eth: number, locale: Locale) {
   if (eth === 0) return '0 ETH';
   if (eth < 0.0001) return '<0.0001 ETH';
   if (eth < 1) return `${eth.toFixed(4)} ETH`;
   if (eth < 1000) return `${eth.toFixed(3)} ETH`;
-  return `${Math.round(eth).toLocaleString()} ETH`;
+  return `${new Intl.NumberFormat(locale).format(Math.round(eth))} ETH`;
 }
 
-function formatUsdAmount(usd: number) {
-  if (usd >= 1000) return `$${Math.round(usd).toLocaleString()}`;
-  if (usd >= 0.01) return `$${usd.toFixed(2)}`;
-  return '<$0.01';
+function formatUsdAmount(usd: number, locale: Locale) {
+  const currency = new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: usd >= 1000 ? 0 : 2
+  });
+  if (usd >= 0.01) return currency.format(usd);
+  return locale === 'zh-CN' ? '<US$0.01' : '<$0.01';
 }
 
 async function fetchExplorerJson<T>(path: string): Promise<T> {
@@ -610,12 +705,13 @@ async function fetchExplorerJson<T>(path: string): Promise<T> {
 }
 
 function LiveBadge({ on }: { on: boolean }) {
+  const { text } = useI18n();
   return (
     <span
       className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em]"
       style={{ color: on ? 'var(--dash-accent)' : 'var(--dash-t3)' }}
     >
-      <Dot tone={on ? 'ok' : 'off'} /> live
+      <Dot tone={on ? 'ok' : 'off'} /> {text('live', '实时')}
     </span>
   );
 }
@@ -633,6 +729,7 @@ function ChainPulse({
   blocks: BsBlock[] | undefined;
   error: boolean;
 }) {
+  const { number, text } = useI18n();
   const series = (blocks ?? []).slice(0, 40).reverse();
   const counts = series.map(blockTxCount);
   const n = counts.length;
@@ -667,24 +764,32 @@ function ChainPulse({
   const tip = points.at(-1);
 
   return (
-    <Panel action={<LiveBadge on={n > 0} />} title="Chain pulse">
+    <Panel
+      action={<LiveBadge on={n > 0} />}
+      title={text('Chain pulse', '链上动态')}
+    >
       {n === 0 ? (
         <StatePanel>
-          {error ? 'Chain telemetry is unavailable.' : 'Listening for blocks…'}
+          {error
+            ? text('Chain telemetry is unavailable.', '链运行数据暂不可用。')
+            : text('Listening for blocks…', '正在监听新区块…')}
         </StatePanel>
       ) : (
         <>
           <div className="flex items-end justify-between gap-4 px-4 pt-3">
             <div>
               <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[var(--dash-t3)]">
-                Block height
+                {text('Block height', '区块高度')}
               </div>
               <div className="mt-1 font-mono text-[22px] font-semibold leading-none tabular-nums text-[var(--dash-text)]">
-                {latest ? latest.height.toLocaleString() : '—'}
+                {latest ? number(latest.height) : '—'}
               </div>
             </div>
             <div className="pb-0.5 text-right font-mono text-[9.5px] text-[var(--dash-t3)]">
-              txs per block · last {n} blocks
+              {text(
+                `txs per block · last ${n} blocks`,
+                `每区块交易数 · 最近 ${n} 个区块`
+              )}
             </div>
           </div>
           <div className="px-4 pb-1 pt-3">
@@ -713,17 +818,20 @@ function ChainPulse({
             </svg>
           </div>
           <div className="grid grid-cols-3 divide-x divide-[var(--dash-border-2)] border-t border-[var(--dash-border-2)]">
-            <PulseStat label="Block cadence" value={cadence ?? '—'} />
             <PulseStat
-              label="Txs today"
+              label={text('Block cadence', '出块间隔')}
+              value={cadence ?? '—'}
+            />
+            <PulseStat
+              label={text('Txs today', '今日交易数')}
               value={
                 stats?.transactions_today
-                  ? Number(stats.transactions_today).toLocaleString()
+                  ? number(Number(stats.transactions_today))
                   : '—'
               }
             />
             <PulseStat
-              label="Gas · fast"
+              label={text('Gas · fast', 'Gas · 快速')}
               value={
                 stats?.gas_prices?.fast === undefined ||
                 stats.gas_prices?.fast === null
@@ -760,6 +868,7 @@ function ChainActivity({
   error: boolean;
   tokenIndex: Map<string, string>;
 }) {
+  const { locale, text } = useI18n();
   const now = useNow(1000);
   // Hide per-block ArbOS system transactions — real, but pure chain noise.
   const rows = (txs ?? [])
@@ -775,13 +884,13 @@ function ChainActivity({
           <LiveBadge on={rows.length > 0} />
         </span>
       }
-      title="Chain activity"
+      title={text('Chain activity', '链上活动')}
     >
       {rows.length === 0 ? (
         <StatePanel>
           {error
-            ? 'Chain activity is unavailable.'
-            : 'Listening for transactions…'}
+            ? text('Chain activity is unavailable.', '链上活动暂不可用。')
+            : text('Listening for transactions…', '正在监听交易…')}
         </StatePanel>
       ) : null}
       <div className="divide-y divide-[var(--dash-border-2)]">
@@ -790,7 +899,7 @@ function ChainActivity({
           const rate = Number(tx.exchange_rate);
           const usd =
             eth > 0 && Number.isFinite(rate) && rate > 0 ? eth * rate : null;
-          const age = relativeLabel(tx.timestamp, now);
+          const age = relativeLabel(tx.timestamp, now, locale);
           return (
             <a
               className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-[var(--dash-hover)]"
@@ -806,13 +915,14 @@ function ChainActivity({
                     tx,
                     tx.to?.hash
                       ? (tokenIndex.get(tx.to.hash.toLowerCase()) ?? null)
-                      : null
+                      : null,
+                    locale
                   )}
                 </span>
                 <span className="mt-0.5 block truncate font-mono text-[10px] text-[var(--dash-t3)]">
                   {tx.hash.slice(0, 10)}…{tx.hash.slice(-6)}
                   {tx.from?.hash
-                    ? ` · from ${shortContract(tx.from.hash)}`
+                    ? ` · ${text('from', '来自')} ${shortContract(tx.from.hash)}`
                     : ''}
                 </span>
               </span>
@@ -825,11 +935,11 @@ function ChainActivity({
                 >
                   {eth === 0 &&
                   (tx.transaction_types ?? []).includes('token_transfer')
-                    ? 'tokens'
-                    : formatEthAmount(eth)}
+                    ? text('tokens', '代币')
+                    : formatEthAmount(eth, locale)}
                 </span>
                 <span className="mt-0.5 block font-mono text-[9.5px] tabular-nums text-[var(--dash-t3)]">
-                  {usd ? `${formatUsdAmount(usd)} · ${age}` : age}
+                  {usd ? `${formatUsdAmount(usd, locale)} · ${age}` : age}
                 </span>
               </span>
             </a>
@@ -838,7 +948,10 @@ function ChainActivity({
       </div>
       {rows.length > 0 ? (
         <div className="border-t border-[var(--dash-border-2)] px-4 py-2 font-mono text-[10px] text-[var(--dash-t3)]">
-          Robinhood Chain · public explorer data
+          {text(
+            'Robinhood Chain · public explorer data',
+            'Robinhood Chain · 公共区块浏览器数据'
+          )}
         </div>
       ) : null}
     </Panel>
@@ -885,6 +998,7 @@ function SessionLetters({
 /* ------------------------------------------------------------------ */
 
 export function DashboardOverviewPage() {
+  const { locale, number, text } = useI18n();
   const assets = useQuery({
     queryKey: ['directory-assets-overview'],
     queryFn: () => directoryClient.list({ limit: 24 }),
@@ -948,10 +1062,10 @@ export function DashboardOverviewPage() {
   );
 
   const networkValue = network.data
-    ? titleCase(network.data.status)
+    ? enumLabel(network.data.status, locale)
     : network.isError
-      ? 'Unavailable'
-      : 'Checking';
+      ? text('Unavailable', '不可用')
+      : text('Checking', '检查中');
   const networkTone: Tone =
     network.data?.status === 'healthy'
       ? 'ok'
@@ -966,7 +1080,7 @@ export function DashboardOverviewPage() {
         feedAsOf={feed.data?.asOf}
         networkTone={networkTone}
         networkValue={networkValue}
-        tokenTotal={feed.data ? tokenTotal.toLocaleString() : '—'}
+        tokenTotal={feed.data ? number(tokenTotal) : '—'}
       />
 
       <OrderRoute accessEnabled={accessEnabled} chainId={chainId} />
@@ -976,27 +1090,34 @@ export function DashboardOverviewPage() {
         <section className="col-span-12 flex lg:col-span-7">
           <Panel
             className="h-full w-full"
-            count={feed.data ? tokenTotal.toLocaleString() : undefined}
-            title="Token board"
+            count={feed.data ? number(tokenTotal) : undefined}
+            title={text('Token board', '代币面板')}
             action={
               <Link
                 className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--dash-t2)] transition-colors hover:text-[var(--dash-text)]"
                 to="/dashboard/disputes"
               >
-                Trade <ArrowUpRight className="h-3 w-3" />
+                {text('Trade', '交易')} <ArrowUpRight className="h-3 w-3" />
               </Link>
             }
           >
             <div className="grid grid-cols-[minmax(0,1fr)_64px_72px] gap-3 border-b border-[var(--dash-border-2)] px-4 py-2 font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--dash-t3)]">
-              <span>Token</span>
-              <span className="text-right">Sessions</span>
-              <span className="text-right">Status</span>
+              <span>{text('Token', '代币')}</span>
+              <span className="text-right">{text('Sessions', '交易时段')}</span>
+              <span className="text-right">{text('Status', '状态')}</span>
             </div>
             {feed.isPending ? (
-              <StatePanel>Loading the live token feed…</StatePanel>
+              <StatePanel>
+                {text('Loading the live token feed…', '正在加载实时代币数据…')}
+              </StatePanel>
             ) : null}
             {feed.isError ? (
-              <StatePanel>The live token feed is unavailable.</StatePanel>
+              <StatePanel>
+                {text(
+                  'The live token feed is unavailable.',
+                  '实时代币数据暂不可用。'
+                )}
+              </StatePanel>
             ) : null}
             <div className="divide-y divide-[var(--dash-border-2)]">
               {tokens.slice(0, 8).map((token) => (
@@ -1022,7 +1143,7 @@ export function DashboardOverviewPage() {
                     <SessionLetters capabilities={token.tradingCapabilities} />
                   </span>
                   <span className="text-right font-mono text-[9px] uppercase tracking-wider text-[var(--dash-t3)]">
-                    {token.status}
+                    {enumLabel(token.status, locale)}
                   </span>
                 </Link>
               ))}
@@ -1050,11 +1171,15 @@ export function DashboardOverviewPage() {
                 </div>
                 <div className="mt-2.5 flex items-center justify-between font-mono text-[10px] text-[var(--dash-t3)]">
                   <span>
-                    Every listed token · {tokenTotal} total ·{' '}
-                    {tokens.filter((t) => t.status === 'active').length} active
+                    {text(
+                      `Every listed token · ${number(tokenTotal)} total · ${number(tokens.filter((t) => t.status === 'active').length)} active`,
+                      `全部已列代币 · 共 ${number(tokenTotal)} 个 · ${number(tokens.filter((t) => t.status === 'active').length)} 个活跃`
+                    )}
                   </span>
                   {feed.data ? (
-                    <span>schema v{feed.data.schemaVersion}</span>
+                    <span>
+                      {text('schema', '数据结构')} v{feed.data.schemaVersion}
+                    </span>
                   ) : null}
                 </div>
               </div>
@@ -1071,7 +1196,7 @@ export function DashboardOverviewPage() {
           />
 
           <Panel
-            title="Chain & gates"
+            title={text('Chain & gates', '链与校验门')}
             action={
               <a
                 className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--dash-t2)] transition-colors hover:text-[var(--dash-text)]"
@@ -1079,18 +1204,19 @@ export function DashboardOverviewPage() {
                 rel="noreferrer"
                 target="_blank"
               >
-                Explorer <ArrowUpRight className="h-3 w-3" />
+                {text('Explorer', '区块浏览器')}{' '}
+                <ArrowUpRight className="h-3 w-3" />
               </a>
             }
           >
             <div className="divide-y divide-[var(--dash-border-2)]">
               <StatusRow
-                label="Chain ID"
+                label={text('Chain ID', '链 ID')}
                 tone={chainId ? 'ok' : 'off'}
                 value={chainId ? String(chainId) : '—'}
               />
               <StatusRow
-                label="Directory entries"
+                label={text('Directory entries', '目录条目')}
                 testId="observed-contract-count"
                 tone={observedCount !== undefined ? 'ok' : 'off'}
                 value={
@@ -1098,7 +1224,7 @@ export function DashboardOverviewPage() {
                 }
               />
               <StatusRow
-                label="Verified entries"
+                label={text('Verified entries', '已验证条目')}
                 testId="catalog-checks"
                 tone={verifiedCount ? 'ok' : 'off'}
                 value={
@@ -1106,41 +1232,54 @@ export function DashboardOverviewPage() {
                 }
               />
               <StatusRow
-                label="Provider agreement"
+                label={text('Provider agreement', '提供商一致性')}
                 tone={
                   network.data?.providerAgreement === 'agreed' ? 'ok' : 'warn'
                 }
                 value={
                   network.data
-                    ? titleCase(network.data.providerAgreement)
-                    : 'Unknown'
+                    ? enumLabel(network.data.providerAgreement, locale)
+                    : text('Unknown', '未知')
                 }
               />
               <StatusRow
-                label="Backend observed block"
+                label={text('Backend observed block', '后端观测区块')}
                 tone={network.data?.latestObservedBlock ? 'ok' : 'off'}
                 value={
                   network.data?.latestObservedBlock === null ||
                   network.data?.latestObservedBlock === undefined
-                    ? 'Unavailable'
+                    ? text('Unavailable', '不可用')
                     : String(network.data.latestObservedBlock)
                 }
               />
               <StatusRow
-                label="Corporate actions"
+                label={text('Corporate actions', '公司行为')}
                 tone={pendingActions > 0 ? 'warn' : 'ok'}
-                value={feed.data ? `${pendingActions} pending` : 'Unavailable'}
+                value={
+                  feed.data
+                    ? text(
+                        `${number(pendingActions)} pending`,
+                        `${number(pendingActions)} 项待处理`
+                      )
+                    : text('Unavailable', '不可用')
+                }
               />
               <StatusRow
-                label="Execution gate"
+                label={text('Execution gate', '执行校验门')}
                 testId="transaction-access"
                 tone={accessEnabled ? 'ok' : 'off'}
-                value={accessEnabled ? 'Enabled' : 'Disabled'}
+                value={
+                  accessEnabled
+                    ? text('Enabled', '已启用')
+                    : text('Disabled', '已禁用')
+                }
               />
             </div>
             <p className="mb-0 border-t border-[var(--dash-border-2)] px-4 py-3 text-[11.5px] leading-4 text-[var(--dash-t3)]">
-              Wallet connection does not imply user eligibility, asset approval,
-              or permission to trade.
+              {text(
+                'Wallet connection does not imply user eligibility, asset approval, or permission to trade.',
+                '连接钱包并不代表用户具备交易资格、资产已获批准或用户获准交易。'
+              )}
             </p>
           </Panel>
         </div>
@@ -1156,25 +1295,36 @@ export function DashboardOverviewPage() {
         <section className="col-span-12">
           <Panel
             count={observedCount}
-            title="Directory observations"
+            title={text('Directory observations', '目录观测记录')}
             action={
               <Link
                 className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--dash-t2)] transition-colors hover:text-[var(--dash-text)]"
                 to="/dashboard/records"
               >
-                View all <ArrowUpRight className="h-3 w-3" />
+                {text('View all', '查看全部')}{' '}
+                <ArrowUpRight className="h-3 w-3" />
               </Link>
             }
           >
             {assets.isPending ? (
-              <StatePanel>Loading the public catalog…</StatePanel>
+              <StatePanel>
+                {text('Loading the public catalog…', '正在加载公共目录…')}
+              </StatePanel>
             ) : null}
             {assets.isError ? (
-              <StatePanel>The public catalog is unavailable.</StatePanel>
+              <StatePanel>
+                {text(
+                  'The public catalog is unavailable.',
+                  '公共目录暂不可用。'
+                )}
+              </StatePanel>
             ) : null}
             {assets.data?.items.length === 0 ? (
               <StatePanel>
-                No approved directory observations are available.
+                {text(
+                  'No approved directory observations are available.',
+                  '当前没有经批准的公开目录观测记录。'
+                )}
               </StatePanel>
             ) : null}
             <div className="divide-y divide-[var(--dash-border-2)]">
@@ -1195,7 +1345,7 @@ export function DashboardOverviewPage() {
                   </span>
                   <span className="flex shrink-0 items-center gap-1.5 font-mono text-[9px] uppercase tracking-wider text-[var(--dash-t2)]">
                     <Dot tone={asset.state === 'verified' ? 'ok' : 'warn'} />
-                    {asset.state}
+                    {enumLabel(asset.state, locale)}
                   </span>
                 </Link>
               ))}

@@ -230,7 +230,7 @@ test('shows a safe rejection and sends no economic action', async ({
 
   await page.goto('/dashboard/disputes');
   await expect(
-    page.getByRole('button', { name: 'No approved Uniswap pool' })
+    page.getByRole('button', { name: 'No approved liquidity pool' })
   ).toBeDisabled();
   expect(economicRequests).toEqual([]);
 });

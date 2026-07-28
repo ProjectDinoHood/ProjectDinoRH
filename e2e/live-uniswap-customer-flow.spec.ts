@@ -102,9 +102,9 @@ test('runs approved AAPL/USDG from wallet connection through final receipt', asy
   await expect(page.getByLabel('You receive')).toContainText('AAPL');
   await expect(page.getByLabel('You receive')).toContainText('Apple');
   await page.getByLabel('You pay').fill('1');
-  await page.getByRole('button', { name: 'Get Uniswap quote' }).click();
+  await page.getByRole('button', { name: 'Get on-chain quote' }).click();
   await expect(
-    page.getByText('Uniswap V3', { exact: true }).first()
+    page.getByText('on-chain DEX', { exact: true }).first()
   ).toBeVisible();
   await expect(page.getByText('0.0030547051… AAPL').first()).toBeVisible();
   await expect(page.getByText('0.01 USDG')).toBeVisible();
@@ -114,7 +114,9 @@ test('runs approved AAPL/USDG from wallet connection through final receipt', asy
   await page.getByRole('button', { name: 'Prepare transaction' }).click();
   await page.getByRole('button', { name: 'Estimate network fee' }).click();
   await expect(
-    page.getByText(/Allows the approved Uniswap router to spend exactly 1 USDG/)
+    page.getByText(
+      /Allows the approved on-chain DEX router to spend exactly 1 USDG/
+    )
   ).toBeVisible();
   await expect(page.getByText('1 of 2 · Token approval')).toBeVisible();
   await page

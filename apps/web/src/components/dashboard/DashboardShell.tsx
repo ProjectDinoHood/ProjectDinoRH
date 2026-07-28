@@ -28,21 +28,8 @@ import {
 } from '../ui/dialog';
 import { shortAddress, useWallet } from '../../wallet-context.js';
 import { cn } from '../../lib/utils';
-
-const navItems = [
-  { to: '/dashboard', label: 'Overview', Icon: LayoutGrid },
-  { to: '/dashboard/disputes', label: 'Stock Tokens', Icon: Database },
-  { to: '/dashboard/explorer', label: 'Asset Details', Icon: Compass },
-  { to: '/dashboard/verify', label: 'Portfolio', Icon: ShieldCheck },
-  { to: '/dashboard/audit', label: 'Receipts', Icon: FileClock },
-  {
-    to: '/dashboard/intelligence',
-    label: 'DINO Intelligence',
-    Icon: BrainCircuit
-  },
-  { to: '/dashboard/pools', label: 'Pool Market Desk', Icon: Droplets },
-  { to: '/dashboard/settings', label: 'Settings', Icon: Settings }
-];
+import { LanguageToggle } from '../shared/LanguageToggle';
+import { useI18n } from '../../i18n';
 
 interface ShellProps {
   children: React.ReactNode;
@@ -55,8 +42,49 @@ interface ShellProps {
 export const DashboardShell: React.FC<ShellProps> = ({
   children,
   title = 'Overview',
+  eyebrow,
+  subtitle,
   actions
 }) => {
+  const { text } = useI18n();
+  const navItems = [
+    { to: '/dashboard', label: text('Overview', '概览'), Icon: LayoutGrid },
+    {
+      to: '/dashboard/disputes',
+      label: text('Stock Tokens', '股票代币'),
+      Icon: Database
+    },
+    {
+      to: '/dashboard/explorer',
+      label: text('Asset Details', '资产详情'),
+      Icon: Compass
+    },
+    {
+      to: '/dashboard/verify',
+      label: text('Portfolio', '投资组合'),
+      Icon: ShieldCheck
+    },
+    {
+      to: '/dashboard/audit',
+      label: text('Receipts', '交易凭证'),
+      Icon: FileClock
+    },
+    {
+      to: '/dashboard/intelligence',
+      label: 'DINO Intelligence',
+      Icon: BrainCircuit
+    },
+    {
+      to: '/dashboard/pools',
+      label: text('Pool Market Desk', '流动性池市场'),
+      Icon: Droplets
+    },
+    {
+      to: '/dashboard/settings',
+      label: text('Settings', '设置'),
+      Icon: Settings
+    }
+  ];
   const [walletOpen, setWalletOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
@@ -89,7 +117,7 @@ export const DashboardShell: React.FC<ShellProps> = ({
   const handleConnect = async () => {
     if (wallet.address) {
       wallet.disconnect();
-      toast.success('Wallet disconnected');
+      toast.success(text('Wallet disconnected', '钱包已断开连接'));
       return;
     }
     setWalletOpen(true);
@@ -100,9 +128,9 @@ export const DashboardShell: React.FC<ShellProps> = ({
     if (!wallet.address) return;
     try {
       await navigator.clipboard.writeText(wallet.address);
-      toast.success('Address copied');
+      toast.success(text('Address copied', '地址已复制'));
     } catch {
-      toast.error('Address could not be copied');
+      toast.error(text('Address could not be copied', '无法复制地址'));
     }
   };
 
@@ -200,7 +228,7 @@ export const DashboardShell: React.FC<ShellProps> = ({
         <div className="flex flex-col items-center gap-6">
           <Link
             to="/"
-            aria-label="Home"
+            aria-label={text('Home', '首页')}
             className="relative w-12 h-12 flex items-center justify-center group"
           >
             <img
@@ -233,7 +261,7 @@ export const DashboardShell: React.FC<ShellProps> = ({
           <div className="w-8 h-px bg-[var(--dash-border)]" />
           <Link
             to="/"
-            title="Back to site"
+            title={text('Back to site', '返回网站')}
             className="w-11 h-11 flex items-center justify-center rounded-xl border border-[var(--dash-border)] text-white/60 hover:border-white/40 hover:text-white transition"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -253,7 +281,7 @@ export const DashboardShell: React.FC<ShellProps> = ({
             onClick={closeMobileNavigation}
           >
             <motion.aside
-              aria-label="Dashboard navigation"
+              aria-label={text('Dashboard navigation', '控制台导航')}
               aria-modal="true"
               initial={reduceMotion ? false : { x: -320 }}
               animate={{ x: 0 }}
@@ -285,7 +313,7 @@ export const DashboardShell: React.FC<ShellProps> = ({
                   onClick={closeMobileNavigation}
                   ref={mobileNavCloseRef}
                   className="w-9 h-9 border border-[var(--dash-border)] flex items-center justify-center rounded-full text-white"
-                  aria-label="Close menu"
+                  aria-label={text('Close menu', '关闭菜单')}
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -314,7 +342,8 @@ export const DashboardShell: React.FC<ShellProps> = ({
                 onClick={closeMobileNavigation}
                 className="mt-auto flex items-center gap-2 text-xs uppercase tracking-widest text-white/60 hover:text-white"
               >
-                <ArrowLeft className="h-4 w-4" /> Back to site
+                <ArrowLeft className="h-4 w-4" />{' '}
+                {text('Back to site', '返回网站')}
               </Link>
             </motion.aside>
           </motion.div>
@@ -332,7 +361,7 @@ export const DashboardShell: React.FC<ShellProps> = ({
               className="md:hidden w-10 h-10 border border-white/15 rounded-full flex items-center justify-center text-white"
               aria-controls="dashboard-mobile-navigation"
               aria-expanded={mobileNavOpen}
-              aria-label="Open menu"
+              aria-label={text('Open menu', '打开菜单')}
             >
               <Menu className="h-4 w-4" />
             </button>
@@ -343,10 +372,14 @@ export const DashboardShell: React.FC<ShellProps> = ({
               onClick={toggleTheme}
               aria-label={
                 theme === 'dark'
-                  ? 'Switch to light mode'
-                  : 'Switch to dark mode'
+                  ? text('Switch to light mode', '切换至浅色模式')
+                  : text('Switch to dark mode', '切换至深色模式')
               }
-              title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+              title={
+                theme === 'dark'
+                  ? text('Light mode', '浅色模式')
+                  : text('Dark mode', '深色模式')
+              }
               className="hidden sm:flex w-10 h-10 border border-[var(--dash-border)] bg-[var(--dash-hover)] rounded-md items-center justify-center text-[var(--dash-t2)] hover:text-[var(--dash-text)] transition-colors"
             >
               {theme === 'dark' ? (
@@ -356,13 +389,21 @@ export const DashboardShell: React.FC<ShellProps> = ({
               )}
             </button>
 
+            <LanguageToggle
+              compact
+              className="border-[var(--dash-border)] bg-[var(--dash-hover)] text-[var(--dash-t2)] hover:text-[var(--dash-text)]"
+            />
+
             <button
               aria-label={
                 wallet.connecting
-                  ? 'Connecting wallet'
+                  ? text('Connecting wallet', '正在连接钱包')
                   : wallet.address
-                    ? `Wallet ${shortAddress(wallet.address)}`
-                    : 'Connect wallet'
+                    ? text(
+                        `Wallet ${shortAddress(wallet.address)}`,
+                        `钱包 ${shortAddress(wallet.address)}`
+                      )
+                    : text('Connect wallet', '连接钱包')
               }
               onClick={
                 wallet.address ? () => setWalletOpen(true) : handleConnect
@@ -373,10 +414,10 @@ export const DashboardShell: React.FC<ShellProps> = ({
               <Wallet className="h-4 w-4" />
               <span className="hidden lg:inline">
                 {wallet.connecting
-                  ? 'Connecting…'
+                  ? text('Connecting…', '正在连接…')
                   : wallet.address
                     ? shortAddress(wallet.address)
-                    : 'Connect wallet'}
+                    : text('Connect wallet', '连接钱包')}
               </span>
             </button>
           </div>
@@ -386,9 +427,19 @@ export const DashboardShell: React.FC<ShellProps> = ({
           <div className="relative max-w-[1600px] mx-auto">
             <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-2 mb-2 pb-2 border-b border-[var(--dash-border-2)]">
               <div>
+                {eyebrow ? (
+                  <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.18em] text-[var(--dash-t3)]">
+                    {eyebrow}
+                  </div>
+                ) : null}
                 <h1 className="text-xl sm:text-2xl font-semibold text-white leading-tight tracking-tight">
                   {title}
                 </h1>
+                {subtitle ? (
+                  <p className="mb-0 mt-1 max-w-3xl text-[11px] leading-4 text-[var(--dash-t2)] sm:text-xs">
+                    {subtitle}
+                  </p>
+                ) : null}
               </div>
               {actions && (
                 <div className="flex flex-wrap items-center gap-3">
@@ -406,16 +457,24 @@ export const DashboardShell: React.FC<ShellProps> = ({
         <DialogContent className="overflow-hidden rounded-3xl border border-[#0a0a0a]/20 bg-[#f4f1e8] p-0 text-[#0a0a0a] shadow-[0_24px_80px_rgba(0,0,0,0.35)] [&>button]:right-5 [&>button]:top-5 [&>button]:rounded-full [&>button]:border [&>button]:border-[#0a0a0a]/15 [&>button]:bg-white/70 [&>button]:p-2 [&>button]:opacity-100 [&>button]:hover:bg-[#ccff00]">
           <div className="border-b border-[#0a0a0a]/12 bg-[#ccff00]/18 px-6 py-6 pr-16">
             <div className="font-mono text-[10px] uppercase tracking-[0.25em] text-[#0a0a0a]/50">
-              [ NON-CUSTODIAL SESSION ]
+              {text('[ NON-CUSTODIAL SESSION ]', '[ 非托管会话 ]')}
             </div>
             <DialogHeader className="mt-3">
               <DialogTitle className="text-xl font-bold uppercase tracking-wide text-[#0a0a0a]">
-                {wallet.address ? 'Wallet connected' : 'Connect wallet'}
+                {wallet.address
+                  ? text('Wallet connected', '钱包已连接')
+                  : text('Connect wallet', '连接钱包')}
               </DialogTitle>
               <DialogDescription className="text-sm leading-6 text-[#0a0a0a]/65">
                 {wallet.address
-                  ? `Connected to ${shortAddress(wallet.address)}${wallet.chainId ? ` · chain ${wallet.chainId}` : ''}. Connection grants no eligibility or transaction authority.`
-                  : 'Connect an injected EVM wallet to read its public address. Project Dino never receives a private key or seed phrase.'}
+                  ? text(
+                      `Connected to ${shortAddress(wallet.address)}${wallet.chainId ? ` · chain ${wallet.chainId}` : ''}. Connection grants no eligibility or transaction authority.`,
+                      `已连接 ${shortAddress(wallet.address)}${wallet.chainId ? ` · 链 ${wallet.chainId}` : ''}。连接钱包并不代表获得交易资格或交易权限。`
+                    )
+                  : text(
+                      'Connect an injected EVM wallet to read its public address. Project Dino never receives a private key or seed phrase.',
+                      '连接浏览器中的 EVM 钱包即可读取其公开地址。Project Dino 绝不会接触您的私钥或助记词。'
+                    )}
               </DialogDescription>
             </DialogHeader>
           </div>
@@ -424,7 +483,7 @@ export const DashboardShell: React.FC<ShellProps> = ({
               <>
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-[#0a0a0a]/15 bg-white/70 px-4 py-3">
                   <span className="text-xs font-medium text-[#0a0a0a]/55">
-                    Connected account
+                    {text('Connected account', '已连接账户')}
                   </span>
                   <strong
                     className="font-mono text-xs text-[#0a0a0a]"
@@ -439,18 +498,20 @@ export const DashboardShell: React.FC<ShellProps> = ({
                     onClick={() => void copyWalletAddress()}
                     type="button"
                   >
-                    Copy address
+                    {text('Copy address', '复制地址')}
                   </button>
                   <button
                     className="rounded-full border border-[#0a0a0a]/20 bg-transparent px-4 py-3 text-xs font-bold uppercase tracking-wider text-[#0a0a0a]/70 transition hover:border-[#0a0a0a]/40 hover:text-[#0a0a0a]"
                     onClick={() => {
                       wallet.disconnect();
                       setWalletOpen(false);
-                      toast.success('Wallet disconnected');
+                      toast.success(
+                        text('Wallet disconnected', '钱包已断开连接')
+                      );
                     }}
                     type="button"
                   >
-                    Disconnect
+                    {text('Disconnect', '断开连接')}
                   </button>
                 </div>
               </>
@@ -461,13 +522,13 @@ export const DashboardShell: React.FC<ShellProps> = ({
                 onClick={() => void handleConnect()}
                 type="button"
               >
-                <span>Injected wallet</span>
+                <span>{text('Injected wallet', '浏览器钱包')}</span>
                 <span className="font-mono text-xs text-[#0a0a0a]/50">
                   {wallet.connecting
-                    ? 'connecting…'
+                    ? text('connecting…', '正在连接…')
                     : wallet.installed
-                      ? 'detected'
-                      : 'not detected'}
+                      ? text('detected', '已检测到')
+                      : text('not detected', '未检测到')}
                 </span>
               </button>
             )}

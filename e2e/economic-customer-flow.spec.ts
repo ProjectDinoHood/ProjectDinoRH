@@ -142,9 +142,9 @@ async function prepareReviewedTrade(page: Page) {
   await expect(page.getByLabel('Transaction deadline (minutes)')).toHaveValue(
     '10'
   );
-  await page.getByRole('button', { name: 'Get Uniswap quote' }).click();
+  await page.getByRole('button', { name: 'Get on-chain quote' }).click();
   await expect(
-    page.getByText('Uniswap V3', { exact: true }).first()
+    page.getByText('on-chain DEX', { exact: true }).first()
   ).toBeVisible();
   await expect(progress.getByRole('listitem').nth(2)).toHaveAttribute(
     'aria-current',

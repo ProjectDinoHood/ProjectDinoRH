@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { formatUnits } from 'viem';
 import { directoryChainId, directoryClient } from './directory-runtime.js';
 import { formatDateTime } from './display.js';
+import { useI18n } from './i18n';
 import { shortAddress, useWallet } from './wallet-context.js';
 
 function Panel({
@@ -39,6 +40,7 @@ function Panel({
 }
 
 export function PortfolioDashboardPage() {
+  const { locale, text } = useI18n();
   const wallet = useWallet();
   const directory = useQuery({
     queryKey: ['directory-holdings-targets'],
@@ -83,13 +85,14 @@ export function PortfolioDashboardPage() {
     return (
       <Panel
         className="mx-auto max-w-2xl"
-        eyebrow="Public address"
-        title="Connect a wallet"
+        eyebrow={text('Public address', '公共地址')}
+        title={text('Connect a wallet', '连接钱包')}
       >
         <p className="text-[13px] leading-6 text-[var(--dash-t2)]">
-          Connection shares only the selected public address and chain with this
-          browser. DINO never requests a login signature, private key, or seed
-          phrase.
+          {text(
+            'Connection shares only the selected public address and chain with this browser. DINO never requests a login signature, private key, or seed phrase.',
+            '连接仅会向此浏览器提供所选公共地址和链信息。DINO 不会请求登录签名、私钥或助记词。'
+          )}
         </p>
         <button
           className="mt-5 inline-flex h-11 items-center gap-2 rounded-lg border border-[var(--dash-accent-border)] bg-[var(--dash-accent-bg)] px-5 font-mono text-[10px] font-bold uppercase tracking-widest text-[var(--dash-accent)] transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-60"
@@ -99,10 +102,10 @@ export function PortfolioDashboardPage() {
         >
           <Wallet className="h-4 w-4" />
           {wallet.connecting
-            ? 'Connecting…'
+            ? text('Connecting…', '正在连接…')
             : wallet.installed
-              ? 'Connect injected wallet'
-              : 'No wallet detected'}
+              ? text('Connect injected wallet', '连接注入式钱包')
+              : text('No wallet detected', '未检测到钱包')}
         </button>
         {wallet.error ? (
           <p className="mb-0 mt-3 text-xs text-[#f0b429]" role="alert">
@@ -119,7 +122,7 @@ export function PortfolioDashboardPage() {
         <div className="col-span-12 lg:col-span-5">
           <Panel
             className="lg:h-[36rem]"
-            eyebrow="Connected wallet"
+            eyebrow={text('Connected wallet', '已连接的钱包')}
             title={shortAddress(wallet.address)}
           >
             <div className="break-all rounded-lg border border-[var(--dash-border)] bg-[var(--dash-hover)] px-4 py-3 font-mono text-xs text-[var(--dash-t2)]">
@@ -127,26 +130,34 @@ export function PortfolioDashboardPage() {
             </div>
             <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
               <WalletFact
-                label="Wallet chain"
-                value={String(wallet.chainId ?? 'Unknown')}
+                label={text('Wallet chain', '钱包所在链')}
+                value={String(wallet.chainId ?? text('Unknown', '未知'))}
               />
               <WalletFact
-                label="Required chain"
+                label={text('Required chain', '所需链')}
                 value={String(directoryChainId)}
               />
-              <WalletFact label="Custody" value="User wallet" />
-              <WalletFact label="Eligibility" value="Not established" />
+              <WalletFact
+                label={text('Custody', '托管方式')}
+                value={text('User wallet', '用户钱包')}
+              />
+              <WalletFact
+                label={text('Eligibility', '交易资格')}
+                value={text('Not established', '尚未确认')}
+              />
             </dl>
             <button
               className="mt-5 rounded-lg border border-[var(--dash-border)] px-4 py-2 font-mono text-[10px] font-bold uppercase tracking-widest text-[var(--dash-t2)] transition-colors hover:bg-[var(--dash-hover)] hover:text-[var(--dash-text)]"
               onClick={wallet.disconnect}
               type="button"
             >
-              Disconnect locally
+              {text('Disconnect locally', '仅在本地断开连接')}
             </button>
             <p className="mb-0 mt-4 text-xs leading-5 text-[var(--dash-t3)]">
-              DINO does not switch chains. Change network in your wallet, then
-              the passive session will update.
+              {text(
+                'DINO does not switch chains. Change network in your wallet, then the passive session will update.',
+                'DINO 不会主动切换链。请在钱包中切换网络，随后被动会话会自动更新。'
+              )}
             </p>
           </Panel>
         </div>
@@ -155,45 +166,70 @@ export function PortfolioDashboardPage() {
           <Panel
             bodyClassName="flex flex-col"
             className="lg:h-[36rem]"
-            eyebrow="Validated public read"
-            title="Observed Stock Token holdings"
+            eyebrow={text('Validated public read', '经验证的公共读取')}
+            title={text(
+              'Observed Stock Token holdings',
+              '观测到的股票代币持仓'
+            )}
           >
             {!chainMatches ? (
               <HoldingsState>
-                The connected wallet is not on testnet chain {directoryChainId}.
-                No chain-switch request was sent.
+                {text(
+                  `The connected wallet is not on required chain ${directoryChainId}. No chain-switch request was sent.`,
+                  `已连接的钱包不在所需网络 ${directoryChainId} 上。DINO 未发送切链请求。`
+                )}
               </HoldingsState>
             ) : null}
             {directory.isPending ? (
-              <HoldingsState>Loading verified directory targets…</HoldingsState>
+              <HoldingsState>
+                {text(
+                  'Loading verified directory targets…',
+                  '正在加载已验证的目录目标…'
+                )}
+              </HoldingsState>
             ) : null}
             {directory.isError ? (
               <HoldingsState>
-                <p className="m-0">The verified directory is unavailable.</p>
+                <p className="m-0">
+                  {text(
+                    'The verified directory is unavailable.',
+                    '已验证目录暂不可用。'
+                  )}
+                </p>
                 <RetryButton retry={() => void directory.refetch()} />
               </HoldingsState>
             ) : null}
             {directory.data && directoryItems.length === 0 ? (
               <HoldingsState>
-                No verified Stock Token targets are available. No holdings
-                request was sent.
+                {text(
+                  'No verified Stock Token targets are available. No holdings request was sent.',
+                  '当前没有已验证的股票代币目标，因此未发送持仓查询。'
+                )}
               </HoldingsState>
             ) : null}
             {directoryItems.length > 0 && referenceBlock === undefined ? (
               <HoldingsState>
-                Directory targets do not share one reference block. Holdings
-                fail closed.
+                {text(
+                  'Directory targets do not share one reference block. Holdings fail closed.',
+                  '目录目标没有共同的参考区块，因此持仓查询默认拒绝。'
+                )}
               </HoldingsState>
             ) : null}
             {holdings.isPending && holdings.fetchStatus !== 'idle' ? (
               <HoldingsState>
-                Reading the connected public address…
+                {text(
+                  'Reading the connected public address…',
+                  '正在读取已连接的公共地址…'
+                )}
               </HoldingsState>
             ) : null}
             {holdings.isError ? (
               <HoldingsState>
                 <p className="m-0">
-                  Validated public holdings are unavailable.
+                  {text(
+                    'Validated public holdings are unavailable.',
+                    '经验证的公共持仓暂不可用。'
+                  )}
                 </p>
                 <RetryButton retry={() => void holdings.refetch()} />
               </HoldingsState>
@@ -201,7 +237,10 @@ export function PortfolioDashboardPage() {
             {holdings.data ? (
               <div className="flex min-h-0 flex-1 flex-col">
                 <div
-                  aria-label="Observed Stock Token holdings"
+                  aria-label={text(
+                    'Observed Stock Token holdings',
+                    '观测到的股票代币持仓'
+                  )}
                   className="grid max-h-[28rem] gap-3 overflow-y-auto overscroll-contain pr-1 lg:max-h-none lg:min-h-0 lg:flex-1"
                   role="region"
                   tabIndex={0}
@@ -216,7 +255,8 @@ export function PortfolioDashboardPage() {
                           {holding.symbol}
                         </div>
                         <div className="mt-1 font-mono text-[9px] uppercase tracking-widest text-[var(--dash-t3)]">
-                          Reference block {holdings.data.blockNumber}
+                          {text('Reference block', '参考区块')}{' '}
+                          {holdings.data.blockNumber}
                         </div>
                       </div>
                       <div className="text-right">
@@ -224,7 +264,7 @@ export function PortfolioDashboardPage() {
                           {formatBalance(holding.balance, holding.decimals)}
                         </div>
                         <div className="font-mono text-[9px] uppercase tracking-widest text-[var(--dash-t3)]">
-                          Public onchain balance
+                          {text('Public onchain balance', '公开链上余额')}
                         </div>
                       </div>
                     </div>
@@ -232,11 +272,11 @@ export function PortfolioDashboardPage() {
                 </div>
                 <div className="mt-3 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--dash-border-2)] pt-3 font-mono text-[9px] uppercase tracking-widest text-[var(--dash-t3)]">
                   <span>
-                    Provider {holdings.data.providerId} · chain{' '}
-                    {holdings.data.chainId}
+                    {text('Provider', '提供商')} {holdings.data.providerId} ·{' '}
+                    {text('chain', '链')} {holdings.data.chainId}
                   </span>
                   <time dateTime={holdings.data.checkedAt}>
-                    {formatDateTime(holdings.data.checkedAt)}
+                    {formatDateTime(holdings.data.checkedAt, locale)}
                   </time>
                 </div>
               </div>
@@ -247,8 +287,10 @@ export function PortfolioDashboardPage() {
 
       <div className="mt-5 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-panel)] px-5 py-4 text-xs leading-5 text-[var(--dash-t2)] backdrop-blur-md">
         <Link2 className="mr-2 inline h-4 w-4" />
-        Holdings are public balance observations, not proof of beneficial
-        ownership or user eligibility. DINO cannot move them.
+        {text(
+          'Holdings are public balance observations, not proof of beneficial ownership or user eligibility. DINO cannot move them.',
+          '持仓数据是公开余额观测结果，不能证明实际受益所有权或用户交易资格。DINO 无法移动这些资产。'
+        )}
       </div>
     </>
   );
@@ -268,13 +310,14 @@ function WalletFact({ label, value }: { label: string; value: string }) {
 }
 
 function RetryButton({ retry }: { retry: () => void }) {
+  const { text } = useI18n();
   return (
     <button
       className="mt-4 inline-flex items-center gap-2 rounded-lg border border-[var(--dash-border)] px-4 py-2 font-mono text-[10px] font-bold uppercase tracking-widest text-[var(--dash-t2)] transition-colors hover:bg-[var(--dash-hover)] hover:text-[var(--dash-text)]"
       onClick={retry}
       type="button"
     >
-      <RotateCcw className="h-3.5 w-3.5" /> Retry
+      <RotateCcw className="h-3.5 w-3.5" /> {text('Retry', '重试')}
     </button>
   );
 }

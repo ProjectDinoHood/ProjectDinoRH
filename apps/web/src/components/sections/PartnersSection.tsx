@@ -1,15 +1,24 @@
 import React from 'react';
 import { FadeInOnScroll } from '@/components/shared/FadeInOnScroll';
+import { useI18n } from '@/i18n';
 
 const partners = [
-  { name: 'Official Token Sources', icon: 'circle' },
-  { name: 'Approved RPC', icon: 'dots' },
-  { name: 'on-chain DEX', icon: 'waves' },
-  { name: 'Direct Stock/USDG Pools', icon: 'sun' },
-  { name: 'Eligibility Provider', icon: 'lightning' },
-  { name: 'Injected Wallet', icon: 'square' },
-  { name: 'Block Explorer', icon: 'star' },
-  { name: 'Release Evidence', icon: 'dna' }
+  { name: 'Official Token Sources', zh: '官方代币来源', icon: 'circle' },
+  { name: 'Approved RPC', zh: '已配置的 RPC', icon: 'dots' },
+  { name: 'on-chain DEX', zh: '链上 DEX', icon: 'waves' },
+  {
+    name: 'Direct Stock/USDG Pools',
+    zh: '股票代币/USDG 直连流动性池',
+    icon: 'sun'
+  },
+  {
+    name: 'Eligibility Provider',
+    zh: '资格服务提供商',
+    icon: 'lightning'
+  },
+  { name: 'Injected Wallet', zh: '注入式钱包', icon: 'square' },
+  { name: 'Block Explorer', zh: '区块浏览器', icon: 'star' },
+  { name: 'Release Evidence', zh: '发布证据', icon: 'dna' }
 ];
 
 const PartnerIcon: React.FC<{ type: string }> = ({ type }) => {
@@ -115,6 +124,7 @@ const PartnerIcon: React.FC<{ type: string }> = ({ type }) => {
 };
 
 export const PartnersSection: React.FC = () => {
+  const { text } = useI18n();
   return (
     <section id="partners" className="relative py-16 lg:py-24 bg-black">
       <div className="max-w-[1400px] mx-auto px-6 lg:px-10">
@@ -124,15 +134,16 @@ export const PartnersSection: React.FC = () => {
             <div className="flex items-start gap-4">
               <img
                 src="/images/dino-logo.png"
-                alt="ProjectDino logo"
+                alt={text('ProjectDino logo', 'ProjectDino 标志')}
                 width={40}
                 height={40}
                 className="w-10 h-10 object-contain flex-shrink-0 mt-1"
               />
               <p className="text-sm text-[#888] leading-relaxed">
-                These are required integration roles, not claims of a live
-                partnership. Exact providers, pools, token contracts, RPC, and
-                release evidence stay disabled until independently approved.
+                {text(
+                  'These are required integration roles, not claims of a live partnership. Only providers, pools, token contracts, RPC endpoints, and release evidence independently reviewed and configured by DINO may be enabled.',
+                  '这些是必需的集成角色，并不代表已经建立正式合作。只有经过 DINO 独立审查并配置的提供商、流动性池、代币合约、RPC 端点和发布证据才可能启用。'
+                )}
               </p>
             </div>
           </FadeInOnScroll>
@@ -147,7 +158,7 @@ export const PartnersSection: React.FC = () => {
                 >
                   <PartnerIcon type={partner.icon} />
                   <span className="text-sm font-medium tracking-wide">
-                    {partner.name}
+                    {text(partner.name, partner.zh)}
                   </span>
                 </div>
               ))}

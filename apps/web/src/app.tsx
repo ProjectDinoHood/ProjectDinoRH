@@ -27,6 +27,7 @@ import { SettingsDashboardPage } from './settings-dashboard-page.tsx';
 import { IntelligencePage } from './intelligence-page.tsx';
 import { WalletProvider } from './wallet-context.tsx';
 import { PermissionedPoolPage } from './permissioned-pool-page.tsx';
+import { I18nProvider, useI18n } from './i18n.tsx';
 
 const queryClient = new QueryClient();
 const liveUniswapTrading =
@@ -67,148 +68,214 @@ function ReceiptAuditRoute() {
   );
 }
 
+function LocalizedRoutes() {
+  const { text } = useI18n();
+  return (
+    <>
+      <ScrollToTop />
+      <Routes>
+        <Route path="/" element={<Index />} />
+        <Route
+          path="/dashboard"
+          element={
+            <DashboardView
+              eyebrow={text('[ PUBLIC STATUS ]', '[ 公开状态 ]')}
+              subtitle={
+                liveUniswapTrading
+                  ? text(
+                      'Validated public observations with live routing subject to current release gates.',
+                      '显示经过验证的公开观测数据；实时路由是否可用取决于当前发布门槛。'
+                    )
+                  : text(
+                      'Validated public observations only. No production economic adapter is active in this build.',
+                      '仅显示经过验证的公开观测数据。此版本未启用生产环境交易适配器。'
+                    )
+              }
+              title={text('Overview', '概览')}
+            >
+              <DashboardOverviewPage />
+            </DashboardView>
+          }
+        />
+        <Route
+          path="/dashboard/records"
+          element={
+            <DashboardView
+              eyebrow={text(
+                '[ PUBLIC CONTRACT DIRECTORY ]',
+                '[ 公开合约目录 ]'
+              )}
+              subtitle={text(
+                'Directory inclusion is separate from economic qualification and user eligibility.',
+                '目录收录、资产交易条件审核和用户交易资格彼此独立。'
+              )}
+              title={text('Stock Tokens', '股票代币')}
+            >
+              <AssetsCatalogPage />
+            </DashboardView>
+          }
+        />
+        <Route
+          path="/dashboard/explorer"
+          element={
+            <DashboardView
+              eyebrow={text('[ PUBLIC ASSET DOSSIER ]', '[ 公开资产档案 ]')}
+              subtitle={text(
+                'Source-labelled contract observations without trading approval claims.',
+                '展示注明来源的合约观测数据，不构成任何交易批准声明。'
+              )}
+              title={text('Asset details', '资产详情')}
+            >
+              <AssetDetailDashboardPage />
+            </DashboardView>
+          }
+        />
+        <Route
+          path="/dashboard/verify"
+          element={
+            <DashboardView
+              eyebrow={text(
+                '[ CONNECTED PUBLIC ADDRESS ]',
+                '[ 已连接的公开地址 ]'
+              )}
+              subtitle={text(
+                'Read public holdings without identity binding, custody, or signing.',
+                '无需绑定身份、托管资产或签名，即可读取公开持仓。'
+              )}
+              title={text('Portfolio', '投资组合')}
+            >
+              <PortfolioDashboardPage />
+            </DashboardView>
+          }
+        />
+        <Route
+          path="/dashboard/disputes"
+          element={
+            <DashboardView
+              eyebrow={text(
+                '[ NON-CUSTODIAL EXECUTION ]',
+                '[ 非托管交易执行 ]'
+              )}
+              subtitle={
+                liveUniswapTrading
+                  ? text(
+                      'Live on-chain quotes. Your wallet reviews and sends every transaction.',
+                      '实时链上报价。每笔交易均由您的钱包审核并发送。'
+                    )
+                  : text(
+                      'Synthetic testnet flow only. Your wallet reviews and sends every transaction.',
+                      '仅提供模拟测试网流程。每笔交易均由您的钱包审核并发送。'
+                    )
+              }
+              title={text('Stock Tokens', '股票代币')}
+            >
+              <TradePage />
+            </DashboardView>
+          }
+        />
+        <Route
+          path="/dashboard/audit"
+          element={
+            <DashboardView
+              eyebrow={text(
+                '[ PUBLIC TRANSACTION RECEIPTS ]',
+                '[ 公开交易凭证 ]'
+              )}
+              subtitle={text(
+                'Read-only finality evidence; no transaction authority.',
+                '仅提供只读的最终确认凭证，不授予任何交易权限。'
+              )}
+              title={text('Receipts', '交易凭证')}
+            >
+              <ReceiptAuditRoute />
+            </DashboardView>
+          }
+        />
+        <Route
+          path="/dashboard/api"
+          element={
+            <DashboardView
+              eyebrow={text('[ OBSERVATION PLANE ]', '[ 观测层 ]')}
+              subtitle={text(
+                'Configured public service health and fail-closed capability state.',
+                '显示已配置公共服务的运行状况，以及故障时默认拒绝的功能状态。'
+              )}
+              title={text('Network status', '网络状态')}
+            >
+              <StatusDashboardPage />
+            </DashboardView>
+          }
+        />
+        <Route
+          path="/dashboard/intelligence"
+          element={
+            <DashboardView
+              eyebrow={text(
+                '[ EVIDENCE-BACKED RESEARCH ]',
+                '[ 基于证据的研究 ]'
+              )}
+              subtitle={text(
+                'Current sources and explicit uncertainty. Research support only.',
+                '提供最新来源并明确标注不确定性，仅供研究参考。'
+              )}
+              title="DINO Intelligence"
+            >
+              <IntelligencePage />
+            </DashboardView>
+          }
+        />
+        <Route
+          path="/dashboard/pools"
+          element={
+            <DashboardView
+              eyebrow={text('[ DINO / WETH MARKET ]', '[ DINO / WETH 市场 ]')}
+              subtitle={text(
+                'Swap and provide liquidity through an on-chain permissioned Uniswap v4 pool.',
+                '通过链上权限控制型 Uniswap v4 流动性池进行兑换或提供流动性。'
+              )}
+              title={text('Pool Market Desk', '流动性池市场')}
+            >
+              <PermissionedPoolPage />
+            </DashboardView>
+          }
+        />
+        <Route
+          path="/dashboard/settings"
+          element={
+            <DashboardView
+              eyebrow={text('[ PRODUCT BOUNDARY ]', '[ 产品边界 ]')}
+              subtitle={text(
+                'User-controlled wallet and false-by-default execution state.',
+                '钱包由用户自行控制；交易执行功能默认关闭。'
+              )}
+              title={text('Settings', '设置')}
+            >
+              <SettingsDashboardPage />
+            </DashboardView>
+          }
+        />
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </>
+  );
+}
+
 const App = () => (
-  <QueryClientProvider client={queryClient}>
-    <WalletProvider>
-      <TooltipProvider>
-        <Toaster />
-        <Sonner />
-        <BrowserRouter
-          future={{ v7_relativeSplatPath: true, v7_startTransition: true }}
-        >
-          <ScrollToTop />
-          <Routes>
-            <Route path="/" element={<Index />} />
-            <Route
-              path="/dashboard"
-              element={
-                <DashboardView
-                  eyebrow="[ PUBLIC STATUS ]"
-                  subtitle="Validated public observations only. No production economic adapter is active."
-                  title="Overview"
-                >
-                  <DashboardOverviewPage />
-                </DashboardView>
-              }
-            />
-            <Route
-              path="/dashboard/records"
-              element={
-                <DashboardView
-                  eyebrow="[ PUBLIC CONTRACT DIRECTORY ]"
-                  subtitle="Directory inclusion is separate from economic qualification and user eligibility."
-                  title="Stock Tokens"
-                >
-                  <AssetsCatalogPage />
-                </DashboardView>
-              }
-            />
-            <Route
-              path="/dashboard/explorer"
-              element={
-                <DashboardView
-                  eyebrow="[ PUBLIC ASSET DOSSIER ]"
-                  subtitle="Source-labelled contract observations without trading approval claims."
-                  title="Asset details"
-                >
-                  <AssetDetailDashboardPage />
-                </DashboardView>
-              }
-            />
-            <Route
-              path="/dashboard/verify"
-              element={
-                <DashboardView
-                  eyebrow="[ CONNECTED PUBLIC ADDRESS ]"
-                  subtitle="Read public holdings without identity binding, custody, or signing."
-                  title="Portfolio"
-                >
-                  <PortfolioDashboardPage />
-                </DashboardView>
-              }
-            />
-            <Route
-              path="/dashboard/disputes"
-              element={
-                <DashboardView
-                  eyebrow="[ NON-CUSTODIAL EXECUTION ]"
-                  subtitle={
-                    liveUniswapTrading
-                      ? 'Live on-chain quotes. Your wallet reviews and sends every transaction.'
-                      : 'Synthetic testnet flow only. Your wallet reviews and sends every transaction.'
-                  }
-                  title="Stock Tokens"
-                >
-                  <TradePage />
-                </DashboardView>
-              }
-            />
-            <Route
-              path="/dashboard/audit"
-              element={
-                <DashboardView
-                  eyebrow="[ PUBLIC TRANSACTION RECEIPTS ]"
-                  subtitle="Read-only finality evidence; no transaction authority."
-                  title="Receipts"
-                >
-                  <ReceiptAuditRoute />
-                </DashboardView>
-              }
-            />
-            <Route
-              path="/dashboard/api"
-              element={
-                <DashboardView
-                  eyebrow="[ OBSERVATION PLANE ]"
-                  subtitle="Configured public service health and fail-closed capability state."
-                  title="Network status"
-                >
-                  <StatusDashboardPage />
-                </DashboardView>
-              }
-            />
-            <Route
-              path="/dashboard/intelligence"
-              element={
-                <DashboardView
-                  eyebrow="[ EVIDENCE-BACKED RESEARCH ]"
-                  subtitle="Current sources and explicit uncertainty. Research support only."
-                  title="DINO Intelligence"
-                >
-                  <IntelligencePage />
-                </DashboardView>
-              }
-            />
-            <Route
-              path="/dashboard/pools"
-              element={
-                <DashboardView
-                  eyebrow="[ DINO / WETH MARKET ]"
-                  subtitle="Swap and provide liquidity through an on-chain permissioned Uniswap v4 pool."
-                  title="Pool Market Desk"
-                >
-                  <PermissionedPoolPage />
-                </DashboardView>
-              }
-            />
-            <Route
-              path="/dashboard/settings"
-              element={
-                <DashboardView
-                  eyebrow="[ PRODUCT BOUNDARY ]"
-                  subtitle="User-controlled wallet and false-by-default execution state."
-                  title="Settings"
-                >
-                  <SettingsDashboardPage />
-                </DashboardView>
-              }
-            />
-            <Route path="*" element={<NotFound />} />
-          </Routes>
-        </BrowserRouter>
-      </TooltipProvider>
-    </WalletProvider>
-  </QueryClientProvider>
+  <I18nProvider>
+    <QueryClientProvider client={queryClient}>
+      <WalletProvider>
+        <TooltipProvider>
+          <Toaster />
+          <Sonner />
+          <BrowserRouter
+            future={{ v7_relativeSplatPath: true, v7_startTransition: true }}
+          >
+            <LocalizedRoutes />
+          </BrowserRouter>
+        </TooltipProvider>
+      </WalletProvider>
+    </QueryClientProvider>
+  </I18nProvider>
 );
 
 export default App;

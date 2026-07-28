@@ -8,6 +8,7 @@ import {
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Navbar } from './Navbar.js';
+import { I18nProvider } from '../../i18n.js';
 
 vi.mock('../shared/WalletModal.js', () => ({
   WalletModal: () => null
@@ -58,5 +59,34 @@ describe('site navigation contract address', () => {
     await waitFor(() => {
       expect(writeText).toHaveBeenCalledWith(contractAddress);
     });
+  });
+
+  it('switches the homepage navigation to Simplified Chinese', () => {
+    Object.defineProperty(document, 'elementsFromPoint', {
+      configurable: true,
+      value: vi.fn(() => [])
+    });
+
+    render(
+      <I18nProvider>
+        <MemoryRouter>
+          <Navbar />
+        </MemoryRouter>
+      </I18nProvider>
+    );
+
+    fireEvent.click(
+      screen.getAllByRole('button', {
+        name: 'Switch site language to Simplified Chinese'
+      })[0]
+    );
+
+    expect(screen.getAllByText('项目理念').length).toBeGreaterThan(0);
+    expect(
+      screen.getByRole('link', {
+        name: '复制 DINO 合约地址并打开 Dexscreener'
+      })
+    ).toBeVisible();
+    expect(document.documentElement).toHaveAttribute('lang', 'zh-CN');
   });
 });

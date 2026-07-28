@@ -39,7 +39,12 @@ import {
 } from './economic-runtime.js';
 import { buildNetworkFeePreflight } from './network-fee-preflight.js';
 import { waitForFinalReceipt } from './receipt-polling.js';
-import { Dialog, DialogContent, DialogTitle } from './components/ui/dialog.js';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle
+} from './components/ui/dialog.js';
 import { Card } from './reference-ui/card.js';
 import { robinhoodStockTokenClient } from './robinhood-runtime.js';
 import {
@@ -60,6 +65,9 @@ import {
   type CanonicalWalletTransaction
 } from './wallet-context.js';
 import { uniswapPermissionClient } from './uniswap-permission-runtime.js';
+import { useI18n } from './i18n.js';
+
+type Translate = (english: string, simplifiedChinese: string) => string;
 
 type TradeMarketRow = Readonly<{
   assetId: string;
@@ -72,8 +80,7 @@ type TradeMarketRow = Readonly<{
   sessionLabel: string;
   officialFeed: boolean;
   uniswapEligible: boolean;
-  unavailableLabel:
-    'Corporate action pending' | 'No approved liquidity pool' | null;
+  unavailableLabel: string | null;
 }>;
 
 const companyDomains: Readonly<Record<string, string>> = {
@@ -120,6 +127,8 @@ const companyDomains: Readonly<Record<string, string>> = {
   WDAY: 'workday.com',
   WMT: 'walmart.com'
 };
+const liveUniswapTrading =
+  import.meta.env.VITE_DINO_TRACK_B_MODE === 'uniswap_live';
 
 function companyName(name: string) {
   return name.replace(/\s*•\s*Robinhood Token$/i, '');
@@ -134,21 +143,30 @@ function shortContract(address: string) {
   return `${address.slice(0, 6)}…${address.slice(-4)}`;
 }
 
-function tradableSessions(asset: RobinhoodStockToken) {
-  if (asset.tradingCapabilities === null) return 'Sessions unavailable';
+function tradableSessions(asset: RobinhoodStockToken, text: Translate) {
+  if (asset.tradingCapabilities === null) {
+    return text('Sessions unavailable', '交易时段不可用');
+  }
   const sessions = [
-    asset.tradingCapabilities.market.whole === 'tradable' ? 'Market' : null,
-    asset.tradingCapabilities.extended.whole === 'tradable' ? 'Extended' : null,
+    asset.tradingCapabilities.market.whole === 'tradable'
+      ? text('Market', '常规交易时段')
+      : null,
+    asset.tradingCapabilities.extended.whole === 'tradable'
+      ? text('Extended', '盘前盘后时段')
+      : null,
     asset.tradingCapabilities.overnight.whole === 'tradable'
-      ? 'Overnight'
+      ? text('Overnight', '夜盘时段')
       : null
   ].filter((session): session is string => session !== null);
-  return sessions.length === 0 ? 'Not tradable' : sessions.join(' · ');
+  return sessions.length === 0
+    ? text('Not tradable', '暂不可交易')
+    : sessions.join(' · ');
 }
 
 function approvedMarketRow(
   asset: DirectoryAssetObservation,
-  feedAsset: RobinhoodStockToken | undefined
+  feedAsset: RobinhoodStockToken | undefined,
+  text: Translate
 ): TradeMarketRow {
   const corporateActionPending =
     feedAsset !== undefined && feedAsset.pendingMultiplier !== null;
@@ -163,15 +181,15 @@ function approvedMarketRow(
     logoUrl: feedAsset ? companyLogoUrl(feedAsset) : '/images/dino-logo.png',
     status: feedAsset?.status ?? asset.state,
     sessionLabel: feedAsset
-      ? tradableSessions(feedAsset)
-      : 'Approved test pair',
+      ? tradableSessions(feedAsset, text)
+      : text('Approved test pair', '允许列表中的测试交易对'),
     officialFeed: feedAsset !== undefined,
     uniswapEligible,
     unavailableLabel: corporateActionPending
-      ? 'Corporate action pending'
+      ? text('Corporate action pending', '存在待处理的公司行动')
       : uniswapEligible
         ? null
-        : 'No approved liquidity pool'
+        : text('No approved liquidity pool', '暂无允许列表中的流动性池')
   };
 }
 
@@ -193,11 +211,101 @@ function randomBytes32(): `0x${string}` {
   ).join('')}`;
 }
 
-function safeMessage(cause: unknown) {
-  if (!(cause instanceof Error)) return 'The economic service is unavailable.';
-  return cause.message.trimStart().startsWith('[')
-    ? 'The prepared transaction failed current validation.'
-    : cause.message;
+function localizedStatus(value: string, text: Translate) {
+  const labels: Record<string, string> = {
+    active: text('active', '活跃'),
+    inactive: text('inactive', '非活跃'),
+    unspecified: text('unspecified', '未说明'),
+    eligible: text('eligible', '符合资格'),
+    ineligible: text('ineligible', '不符合资格'),
+    unavailable: text('unavailable', '不可用'),
+    pending: text('pending', '等待处理'),
+    cancelled: text('cancelled', '已取消'),
+    expired: text('expired', '已过期'),
+    verified: text('verified', '已验证')
+  };
+  return labels[value] ?? value;
+}
+
+function localizedQuoteReason(value: string, text: Translate) {
+  const labels: Record<string, string> = {
+    timeout: text('Request timed out', '请求超时'),
+    stale: text('Quote is stale', '报价已过期'),
+    invalid_response: text('Invalid response', '返回结果无效'),
+    provider_disagreement: text('Providers disagree', '数据提供方结果不一致'),
+    insufficient_liquidity: text('Insufficient liquidity', '流动性不足'),
+    excessive_price_impact: text('Excessive price impact', '价格影响过高'),
+    venue_unavailable: text('Venue unavailable', '交易场所不可用'),
+    unsupported_pair: text('Unsupported pair', '不支持此交易对'),
+    quote_expired: text('Quote expired', '报价已过期')
+  };
+  return labels[value] ?? text('Quote unavailable', '报价不可用');
+}
+
+function safeMessage(cause: unknown, text: Translate) {
+  if (!(cause instanceof Error)) {
+    console.error(cause);
+    return text('The economic service is unavailable.', '交易服务暂不可用。');
+  }
+  if (/[\u3400-\u9fff]/u.test(cause.message)) return cause.message;
+  if (cause.message.trimStart().startsWith('[')) {
+    return text(
+      'The prepared transaction failed current validation.',
+      '已准备的交易未通过当前验证。'
+    );
+  }
+  const known: Record<string, string> = {
+    'The transaction plan is no longer available.': text(
+      'The transaction plan is no longer available.',
+      '此交易方案已失效。'
+    ),
+    'The next transaction step is unavailable.': text(
+      'The next transaction step is unavailable.',
+      '下一交易步骤不可用。'
+    ),
+    'Native-token balance cannot cover the estimated fee.': text(
+      'Native-token balance cannot cover the estimated fee.',
+      '原生代币余额不足以支付预估网络费用。'
+    ),
+    'Transaction submission was declined.': text(
+      'Transaction submission was declined.',
+      '用户拒绝了交易提交。'
+    ),
+    'The selected on-chain venue is not approved.': text(
+      'The selected on-chain venue is not approved.',
+      '所选链上交易场所不在允许列表中。'
+    ),
+    'Transaction finality was not observed in time.': text(
+      'Transaction finality was not observed in time.',
+      '未能在规定时间内确认交易最终状态。'
+    ),
+    'Receipt polling policy is invalid.': text(
+      'Receipt polling policy is invalid.',
+      '交易凭证轮询设置无效。'
+    ),
+    'The wallet could not estimate this transaction.': text(
+      'The wallet could not estimate this transaction.',
+      '钱包无法估算此交易。'
+    ),
+    'The wallet could not provide current fee inputs.': text(
+      'The wallet could not provide current fee inputs.',
+      '钱包无法提供当前费用数据。'
+    ),
+    'The wallet could not submit this transaction.': text(
+      'The wallet could not submit this transaction.',
+      '钱包无法提交此交易。'
+    ),
+    'Connect the wallet before continuing.': text(
+      'Connect the wallet before continuing.',
+      '请先连接钱包再继续。'
+    )
+  };
+  if (known[cause.message]) return known[cause.message];
+  console.error(cause);
+  return text(
+    'The transaction could not be completed. Try again.',
+    '交易暂时无法完成，请重试。'
+  );
 }
 
 function canonicalTransaction(
@@ -207,6 +315,7 @@ function canonicalTransaction(
 }
 
 export function TradePage() {
+  const { locale, text } = useI18n();
   const wallet = useWallet();
   const [flow, dispatch] = useReducer(
     economicFlowReducer,
@@ -247,6 +356,10 @@ export function TradePage() {
     string | null
   >(null);
   const handoffRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    setError(null);
+  }, [locale]);
   const busy =
     preparingNextStep ||
     permissionChecking ||
@@ -272,7 +385,7 @@ export function TradePage() {
       feedItems.map((asset) => [asset.assetId, asset])
     );
     const approvedRows = (assets.data?.items ?? []).map((asset) =>
-      approvedMarketRow(asset, feedByAssetId.get(asset.assetId))
+      approvedMarketRow(asset, feedByAssetId.get(asset.assetId), text)
     );
     const approvedAssetIds = new Set(
       approvedRows.map((asset) => asset.assetId)
@@ -287,16 +400,16 @@ export function TradePage() {
         symbol: asset.symbol,
         logoUrl: companyLogoUrl(asset),
         status: asset.status,
-        sessionLabel: tradableSessions(asset),
+        sessionLabel: tradableSessions(asset, text),
         officialFeed: true,
         uniswapEligible: false,
         unavailableLabel:
           asset.pendingMultiplier === null
-            ? 'No approved liquidity pool'
-            : 'Corporate action pending'
+            ? text('No approved liquidity pool', '暂无允许列表中的流动性池')
+            : text('Corporate action pending', '存在待处理的公司行动')
       }));
     return [...approvedRows, ...feedRows];
-  }, [assets.data?.items, market.data?.items]);
+  }, [assets.data?.items, market.data?.items, text]);
   const filteredMarketRows = useMemo(() => {
     const query = marketQuery.trim().toLowerCase();
     if (!query) return marketRows;
@@ -326,7 +439,9 @@ export function TradePage() {
   const outputTokenDecimals =
     selectedAsset?.decimals ?? selectedMarketAsset?.decimals ?? 18;
   const outputTokenSymbol =
-    selectedAsset?.symbol ?? selectedMarketAsset?.symbol ?? 'Stock Token';
+    selectedAsset?.symbol ??
+    selectedMarketAsset?.symbol ??
+    text('Stock Token', '股票代币');
   const inputTokenBalance = useQuery({
     queryKey: [
       'wallet-input-token-balance',
@@ -336,7 +451,12 @@ export function TradePage() {
     ],
     queryFn: () => {
       if (wallet.address === null || economicPolicy === undefined) {
-        throw new Error('The USDG balance request is unavailable.');
+        throw new Error(
+          text(
+            'The USDG balance request is unavailable.',
+            '无法查询 USDG 余额。'
+          )
+        );
       }
       return wallet.getTokenBalance(economicPolicy.tokenIn, wallet.address);
     },
@@ -352,7 +472,13 @@ export function TradePage() {
   const inputTokenBalanceAmount =
     inputTokenBalance.data === undefined
       ? null
-      : readableAmount(inputTokenBalance.data, inputTokenDecimals, 'USDG');
+      : readableAmount(
+          inputTokenBalance.data,
+          inputTokenDecimals,
+          'USDG',
+          8,
+          text
+        );
 
   useEffect(() => {
     dispatch({
@@ -476,7 +602,12 @@ export function TradePage() {
       selectedAsset.assetId !== policy.assetId ||
       !amountValid
     ) {
-      setError('Choose the verified Stock Token and enter a valid amount.');
+      setError(
+        text(
+          'Choose the verified Stock Token and enter a valid amount.',
+          '请选择已验证的股票代币并输入有效金额。'
+        )
+      );
       return null;
     }
     dispatch({ type: 'eligibility_requested' });
@@ -501,7 +632,12 @@ export function TradePage() {
       handoffRef.current = handoff.handoffId;
       const result = await runtime.flowClient.getEligibility(handoff.handoffId);
       if (result.status !== 'eligible') {
-        throw new Error(`Market availability is ${result.status}.`);
+        throw new Error(
+          text(
+            `Market availability is ${result.status}.`,
+            `当前市场可用状态：${localizedStatus(result.status, text)}。`
+          )
+        );
       }
       setEligibility(result);
       dispatch({
@@ -513,7 +649,7 @@ export function TradePage() {
       });
       return result;
     } catch (cause) {
-      setError(safeMessage(cause));
+      setError(safeMessage(cause, text));
       dispatch({ type: 'amount_changed', exactInput: flow.exactInput });
       return null;
     }
@@ -534,7 +670,12 @@ export function TradePage() {
       wallet.address === null ||
       !quoteParametersValid
     ) {
-      setError('Enter slippage basis points and a deadline from 1–30 minutes.');
+      setError(
+        text(
+          'Enter slippage basis points and a deadline from 1–30 minutes.',
+          '请输入滑点基点，并将交易截止时间设为 1 至 30 分钟。'
+        )
+      );
       return;
     }
     dispatch({ type: 'quotes_requested' });
@@ -586,7 +727,7 @@ export function TradePage() {
         dispatch({ type: 'venue_selected', venueId: uniswapQuote.venueId });
       }
     } catch (cause) {
-      setError(safeMessage(cause));
+      setError(safeMessage(cause, text));
       dispatch({ type: 'quotes_resolved', quotes: [] });
     }
   };
@@ -598,8 +739,18 @@ export function TradePage() {
       wallet.address === null ||
       wallet.chainId !== supportedEconomicChainId
     ) {
-      setError('Connect a wallet on Robinhood Chain to check pool access.');
+      setError(
+        text(
+          'Connect a wallet on Robinhood Chain to check pool access.',
+          '请连接 Robinhood Chain 上的钱包以检查流动性池访问权限。'
+        )
+      );
       return false;
+    }
+
+    if (!liveUniswapTrading) {
+      setPoolPermissions([]);
+      return true;
     }
 
     setPermissionChecking(true);
@@ -622,13 +773,16 @@ export function TradePage() {
       );
       if (blocked) {
         setError(
-          `${blocked.issuer} verification is required before this wallet can use the permissioned pool.`
+          text(
+            `${blocked.issuer} on-chain authorization is required before this wallet can use the permissioned pool.`,
+            `此钱包必须先获得 ${blocked.issuer} 的链上授权，才能使用该权限控制型流动性池。`
+          )
         );
         return false;
       }
       return true;
     } catch (cause) {
-      setError(safeMessage(cause));
+      setError(safeMessage(cause, text));
       return false;
     } finally {
       setPermissionChecking(false);
@@ -691,7 +845,9 @@ export function TradePage() {
           const required = readableAmount(
             result.obligations[0]?.amount ?? request.exactInput,
             inputTokenDecimals,
-            'USDG'
+            'USDG',
+            8,
+            text
           );
           const available =
             result.observations[0] === undefined
@@ -699,16 +855,27 @@ export function TradePage() {
               : readableAmount(
                   result.observations[0].spendableBalance,
                   inputTokenDecimals,
-                  'USDG'
+                  'USDG',
+                  8,
+                  text
                 );
           throw new Error(
             available === null
-              ? `This trade requires ${required.compactLabel}, but the wallet does not have enough USDG. Reduce the amount and get a fresh quote.`
-              : `This trade requires ${required.compactLabel}, but the wallet has ${available.compactLabel} available. Reduce the amount and get a fresh quote.`
+              ? text(
+                  `This trade requires ${required.compactLabel}, but the wallet does not have enough USDG. Reduce the amount and get a fresh quote.`,
+                  `此交易需要 ${required.compactLabel}，但钱包中的 USDG 不足。请减少金额并重新获取报价。`
+                )
+              : text(
+                  `This trade requires ${required.compactLabel}, but the wallet has ${available.compactLabel} available. Reduce the amount and get a fresh quote.`,
+                  `此交易需要 ${required.compactLabel}，但钱包当前只有 ${available.compactLabel} 可用。请减少金额并重新获取报价。`
+                )
           );
         }
         throw new Error(
-          'DINO could not read the wallet’s current USDG balance. Try the obligation check again.'
+          text(
+            'DINO could not read the wallet’s current USDG balance. Try the obligation check again.',
+            'DINO 无法读取钱包当前的 USDG 余额。请重新核查支付要求。'
+          )
         );
       }
       setPreflightRequest(request);
@@ -718,7 +885,7 @@ export function TradePage() {
         preflight: { status: 'available' }
       });
     } catch (cause) {
-      setError(safeMessage(cause));
+      setError(safeMessage(cause, text));
     }
   };
 
@@ -755,7 +922,7 @@ export function TradePage() {
         }
       });
     } catch (cause) {
-      setError(safeMessage(cause));
+      setError(safeMessage(cause, text));
     }
   };
 
@@ -773,11 +940,21 @@ export function TradePage() {
       preflightResult === null ||
       plan === null
     ) {
-      throw new Error('The transaction plan is no longer available.');
+      throw new Error(
+        text(
+          'The transaction plan is no longer available.',
+          '此交易方案已失效。'
+        )
+      );
     }
     const step = plan.steps[stepIndex];
     if (step === undefined) {
-      throw new Error('The next transaction step is unavailable.');
+      throw new Error(
+        text(
+          'The next transaction step is unavailable.',
+          '下一交易步骤不可用。'
+        )
+      );
     }
     const allowanceObservation =
       runtime.schemas.allowanceObservationSchema.parse({
@@ -833,7 +1010,12 @@ export function TradePage() {
       expiresAt
     });
     if (evidence.status !== 'ready') {
-      throw new Error('Native-token balance cannot cover the estimated fee.');
+      throw new Error(
+        text(
+          'Native-token balance cannot cover the estimated fee.',
+          '原生代币余额不足以支付预估网络费用。'
+        )
+      );
     }
     return { evidence, request };
   };
@@ -847,7 +1029,7 @@ export function TradePage() {
       setGas(evidence);
       dispatch({ type: 'gas_resolved', gas: { status: 'ready' } });
     } catch (cause) {
-      setError(safeMessage(cause));
+      setError(safeMessage(cause, text));
     }
   };
 
@@ -886,18 +1068,22 @@ export function TradePage() {
           dispatch({ type: 'gas_resolved', gas: { status: 'ready' } });
         } catch (cause) {
           setError(
-            `Token approval finalized. ${safeMessage(cause)} Select “Estimate swap network fee” to try again.`
+            text(
+              `Token approval finalized. ${safeMessage(cause, text)} Select “Estimate swap network fee” to try again.`,
+              `代币授权已最终确认。${safeMessage(cause, text)} 请选择“预估兑换网络费用”重试。`
+            )
           );
         } finally {
           setPreparingNextStep(false);
         }
       }
     } catch (cause) {
-      const message = safeMessage(cause);
+      const message = safeMessage(cause, text);
       setError(message);
       dispatch({
         type:
-          message === 'Transaction submission was declined.'
+          message ===
+          text('Transaction submission was declined.', '用户拒绝了交易提交。')
             ? 'wallet_rejected'
             : 'submission_unknown'
       });
@@ -906,59 +1092,74 @@ export function TradePage() {
 
   const primary = (() => {
     if (flow.phase === 'asset_ready') {
-      return { label: 'Get on-chain quote', action: startQuoteFlow };
+      return {
+        label: text('Get on-chain quote', '获取链上报价'),
+        action: startQuoteFlow
+      };
     }
     if (flow.phase === 'eligible') {
-      return { label: 'Get on-chain quote', action: requestQuotes };
+      return {
+        label: text('Get on-chain quote', '获取链上报价'),
+        action: requestQuotes
+      };
     }
     if (flow.phase === 'venue_selected') {
-      return { label: 'Check exact obligation', action: checkObligations };
+      return {
+        label: text('Check exact obligation', '核查精确支付金额'),
+        action: checkObligations
+      };
     }
     if (flow.phase === 'preflight_ready') {
-      return { label: 'Prepare transaction', action: prepareTransaction };
+      return {
+        label: text('Prepare transaction', '准备交易'),
+        action: prepareTransaction
+      };
     }
     if (flow.phase === 'plan_prepared') {
       return {
         label:
           activeStepIndex > 0
-            ? 'Estimate swap network fee'
-            : 'Estimate network fee',
+            ? text('Estimate swap network fee', '预估兑换网络费用')
+            : text('Estimate network fee', '预估网络费用'),
         action: estimateNetworkFee
       };
     }
     if (flow.phase === 'review') {
       return {
-        label: 'I reviewed this transaction',
+        label: text('I reviewed this transaction', '我已核对此交易'),
         action: () => dispatch({ type: 'review_confirmed' })
       };
     }
     if (flow.phase === 'ready_to_send') {
-      return { label: 'Send in wallet', action: submitTransaction };
+      return {
+        label: text('Send in wallet', '在钱包中发送'),
+        action: submitTransaction
+      };
     }
     return null;
   })();
 
   const fallbackLabel =
     flow.phase === 'disconnected'
-      ? 'Trading unavailable'
+      ? text('Trading unavailable', '暂无法交易')
       : flow.phase === 'connected_wrong_chain'
-        ? 'Switch network in your wallet'
+        ? text('Switch network in your wallet', '请在钱包中切换网络')
         : permissionChecking
-          ? 'Checking pool permissions'
+          ? text('Checking pool permissions', '正在检查流动性池权限')
           : flow.phase === 'eligibility_pending'
-            ? 'Checking market availability'
+            ? text('Checking market availability', '正在检查市场可用性')
             : flow.phase === 'quotes_pending'
-              ? 'Loading on-chain quote'
+              ? text('Loading on-chain quote', '正在加载链上报价')
               : flow.phase === 'quotes_ready'
-                ? 'on-chain quote ready'
+                ? text('on-chain quote ready', '链上报价已就绪')
                 : flow.phase === 'wallet_prompted'
-                  ? 'Confirm in wallet'
+                  ? text('Confirm in wallet', '请在钱包中确认')
                   : flow.phase === 'final'
-                    ? 'Transaction final'
+                    ? text('Transaction final', '交易已最终确认')
                     : flow.phase === 'submitted' ||
                         flow.phase === 'pending_finality'
-                      ? 'Waiting for finality'
-                      : 'Enter trade details';
+                      ? text('Waiting for finality', '正在等待最终确认')
+                      : text('Enter trade details', '输入交易详情');
   const primaryDisabled =
     primary === null ||
     busy ||
@@ -972,10 +1173,10 @@ export function TradePage() {
   );
   const tradeButtonLabel =
     flow.phase === 'final'
-      ? 'View completed trade'
+      ? text('View completed trade', '查看已完成的交易')
       : tradeStep > 0
-        ? 'Resume guided trade'
-        : 'Start guided trade';
+        ? text('Resume guided trade', '继续引导式交易')
+        : text('Start guided trade', '开始引导式交易');
   const blockedPermission = poolPermissions?.find(
     (
       result
@@ -985,14 +1186,14 @@ export function TradePage() {
     > => result.isPermissioned && !result.isAllowlisted
   );
   const permissionLabel = permissionChecking
-    ? 'Checking wallet'
+    ? text('Checking wallet', '正在检查钱包')
     : blockedPermission
-      ? 'Verification required'
+      ? text('Wallet access required', '需要钱包访问权限')
       : poolPermissions?.some((result) => result.isPermissioned)
-        ? 'Wallet approved'
+        ? text('Wallet access granted', '钱包已获链上访问权限')
         : poolPermissions
-          ? 'Standard Uniswap v3'
-          : 'Checked before quote';
+          ? text('Standard Uniswap v3', '标准 Uniswap v3')
+          : text('Checked before quote', '报价前检查');
 
   return (
     <div className="grid grid-cols-12 items-start gap-4 lg:gap-5">
@@ -1001,7 +1202,7 @@ export function TradePage() {
           <div className="flex flex-col gap-3 border-b border-[var(--dash-border-2)] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2.5">
               <h3 className="text-sm font-semibold text-white">
-                Stock token market
+                {text('Stock token market', '股票代币市场')}
               </h3>
               <span className="rounded border border-[var(--dash-border)] bg-[var(--dash-hover)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--dash-t2)]">
                 {market.data?.total ?? marketRows.length}
@@ -1009,12 +1210,17 @@ export function TradePage() {
             </div>
             <label className="flex h-9 items-center gap-2 rounded-md border border-[var(--dash-border)] bg-[var(--dash-hover)] px-3 transition focus-within:border-[var(--dash-border)] sm:w-72">
               <Search className="h-3.5 w-3.5 text-white/40" />
-              <span className="sr-only">Search stock tokens</span>
+              <span className="sr-only">
+                {text('Search stock tokens', '搜索股票代币')}
+              </span>
               <input
-                aria-label="Search stock tokens"
+                aria-label={text('Search stock tokens', '搜索股票代币')}
                 className="min-w-0 flex-1 bg-transparent text-[13px] text-white outline-none placeholder:text-[var(--dash-t3)]"
                 onChange={(event) => setMarketQuery(event.target.value)}
-                placeholder="Search company, symbol, or contract"
+                placeholder={text(
+                  'Search company, symbol, or contract',
+                  '搜索公司、代码或合约地址'
+                )}
                 type="search"
                 value={marketQuery}
               />
@@ -1022,8 +1228,8 @@ export function TradePage() {
           </div>
 
           <div className="grid grid-cols-[minmax(0,1fr)_128px] gap-4 border-b border-[var(--dash-border-2)] px-4 py-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--dash-t3)]">
-            <span>Token</span>
-            <span className="text-right">Session</span>
+            <span>{text('Token', '代币')}</span>
+            <span className="text-right">{text('Session', '交易时段')}</span>
           </div>
 
           <div className="max-h-[560px] divide-y divide-[var(--dash-border-2)] overflow-y-auto">
@@ -1031,7 +1237,10 @@ export function TradePage() {
               const selected = selectedMarketAsset?.assetId === asset.assetId;
               return (
                 <button
-                  aria-label={`Select ${asset.symbol}`}
+                  aria-label={text(
+                    `Select ${asset.symbol}`,
+                    `选择 ${asset.symbol}`
+                  )}
                   aria-pressed={selected}
                   className={`relative grid w-full grid-cols-[minmax(0,1fr)_128px] items-center gap-4 px-4 py-2.5 text-left transition-colors ${
                     selected
@@ -1045,7 +1254,10 @@ export function TradePage() {
                   <span className="flex min-w-0 items-center gap-3">
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-md bg-[#ffffff] p-1">
                       <img
-                        alt={`${companyName(asset.name)} logo`}
+                        alt={text(
+                          `${companyName(asset.name)} logo`,
+                          `${companyName(asset.name)} 标志`
+                        )}
                         className="h-full w-full object-contain"
                         onError={(event) => {
                           event.currentTarget.src = '/images/dino-logo.png';
@@ -1067,24 +1279,39 @@ export function TradePage() {
                       {asset.sessionLabel}
                     </span>
                     <span className="mt-0.5 block font-mono text-[9px] uppercase tracking-wider text-[var(--dash-t3)]">
-                      {asset.officialFeed ? `RH ${asset.status}` : asset.status}
+                      {asset.officialFeed
+                        ? `RH ${localizedStatus(asset.status, text)}`
+                        : localizedStatus(asset.status, text)}
                     </span>
                   </span>
                 </button>
               );
             })}
             {market.isPending && marketRows.length === 0 ? (
-              <MarketState>Loading Robinhood’s live token feed…</MarketState>
+              <MarketState>
+                {text(
+                  'Loading Robinhood’s live token feed…',
+                  '正在加载 Robinhood 实时代币数据…'
+                )}
+              </MarketState>
             ) : null}
             {market.isError && marketRows.length === 0 ? (
               <MarketState>
-                Robinhood’s live token feed is currently unavailable.
+                {text(
+                  'Robinhood’s live token feed is currently unavailable.',
+                  'Robinhood 实时代币数据暂不可用。'
+                )}
               </MarketState>
             ) : null}
             {!market.isPending &&
             filteredMarketRows.length === 0 &&
             marketRows.length > 0 ? (
-              <MarketState>No stock token matches this search.</MarketState>
+              <MarketState>
+                {text(
+                  'No stock token matches this search.',
+                  '未找到符合搜索条件的股票代币。'
+                )}
+              </MarketState>
             ) : null}
           </div>
         </div>
@@ -1097,7 +1324,10 @@ export function TradePage() {
               <div className="flex items-start gap-4">
                 <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--dash-border)] bg-[#ffffff] p-2">
                   <img
-                    alt={`${companyName(selectedMarketAsset.name)} logo`}
+                    alt={text(
+                      `${companyName(selectedMarketAsset.name)} logo`,
+                      `${companyName(selectedMarketAsset.name)} 标志`
+                    )}
                     className="h-full w-full object-contain"
                     onError={(event) => {
                       event.currentTarget.src = '/images/dino-logo.png';
@@ -1107,29 +1337,34 @@ export function TradePage() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="font-mono text-[9px] uppercase tracking-[0.18em] text-white/40">
-                    Guided token purchase
+                    {text('Guided token purchase', '引导式代币购买')}
                   </div>
                   <h3 className="mb-0 mt-1 truncate text-lg font-semibold tracking-tight text-white">
-                    Buy {selectedMarketAsset.symbol}
+                    {text('Buy', '购买')} {selectedMarketAsset.symbol}
                   </h3>
                   <p className="mb-0 mt-2 text-xs leading-5 text-[var(--dash-t2)]">
-                    Complete each check in a focused window. Your progress stays
-                    here if you close it.
+                    {text(
+                      'Complete each check in a focused window. Your progress stays here if you close it.',
+                      '请在此窗口中逐项完成检查。关闭窗口后，进度仍会保留。'
+                    )}
                   </p>
                 </div>
               </div>
             ) : (
               <h3 className="m-0 text-lg font-semibold tracking-tight text-white">
-                Choose a stock token
+                {text('Choose a stock token', '选择股票代币')}
               </h3>
             )}
 
             <div className="mt-5 flex items-center justify-between gap-3 rounded-md border border-[var(--dash-border)] bg-[var(--dash-hover)] px-4 py-3">
               <span className="text-xs font-medium text-[var(--dash-t2)]">
-                Current progress
+                {text('Current progress', '当前进度')}
               </span>
               <strong className="font-mono text-[10px] uppercase tracking-wider text-white">
-                Step {tradeStep + 1} of 5
+                {text(
+                  `Step ${tradeStep + 1} of 5`,
+                  `第 ${tradeStep + 1} 步，共 5 步`
+                )}
               </strong>
             </div>
 
@@ -1142,7 +1377,10 @@ export function TradePage() {
               {selectedMarketAsset?.uniswapEligible
                 ? tradeButtonLabel
                 : (selectedMarketAsset?.unavailableLabel ??
-                  'No approved liquidity pool')}
+                  text(
+                    'No approved liquidity pool',
+                    '暂无允许列表中的流动性池'
+                  ))}
             </button>
           </div>
         </div>
@@ -1152,18 +1390,19 @@ export function TradePage() {
             <LockKeyhole className="mt-0.5 h-5 w-5 shrink-0 text-[#ccff00]" />
             <div>
               <h3 className="m-0 text-sm font-semibold text-white">
-                Permissioned Pools
+                {text('Permissioned Pools', '权限控制型流动性池')}
               </h3>
               <p className="mb-0 mt-2 text-xs leading-5 text-[var(--dash-t2)]">
-                Wallet access is checked before every quote. When an issuer
-                launches a compatible Uniswap v4 pool, eligible users can swap
-                or provide liquidity and potentially earn pool fees.
+                {text(
+                  'Wallet access is checked before every quote. When an issuer launches a compatible Uniswap v4 pool, authorized wallets can swap or provide liquidity and receive their proportional share of pool fees.',
+                  '每次报价前都会检查钱包访问权限。发行方上线兼容的 Uniswap v4 流动性池后，已获授权的钱包可进行兑换或提供流动性，并按其流动性份额获得相应的手续费。'
+                )}
               </p>
             </div>
           </div>
           <div className="mt-4 flex items-center justify-between gap-3 border-t border-[var(--dash-border-2)] pt-3">
             <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--dash-t3)]">
-              Selected route
+              {text('Selected route', '所选路径')}
             </span>
             <strong className="text-right text-xs font-medium text-white">
               {permissionLabel}
@@ -1175,11 +1414,21 @@ export function TradePage() {
           <DialogContent className="!flex h-[calc(100dvh-1.5rem)] max-h-[52rem] w-[calc(100vw-1.5rem)] !max-w-3xl flex-col gap-0 overflow-hidden rounded-[24px] border border-[#0a0a0a]/12 bg-white/60 p-0 text-[#0a0a0a] shadow-[0_1px_0_rgba(255,255,255,0.6)_inset,0_28px_90px_rgba(0,0,0,0.32)] backdrop-blur-xl [&>button]:right-5 [&>button]:top-5 [&>button]:z-20 [&>button]:rounded-full [&>button]:border [&>button]:border-[#0a0a0a]/15 [&>button]:bg-white/80 [&>button]:p-2 [&>button]:opacity-100 [&>button]:hover:bg-[#ccff00]">
             <div className="shrink-0 border-b border-[#0a0a0a]/12 bg-white/35 px-5 pb-4 pt-5 pr-16 sm:px-7 sm:pb-5 sm:pt-6 sm:pr-16">
               <div className="font-mono text-[9px] uppercase tracking-[0.25em] text-[#0a0a0a]/45">
-                Guided purchase · progress saved
+                {text(
+                  'Guided purchase · progress saved',
+                  '引导式购买 · 进度已保存'
+                )}
               </div>
               <DialogTitle className="mb-0 mt-1 text-xl font-bold uppercase tracking-tight text-[#0a0a0a] sm:text-2xl">
-                Buy {selectedMarketAsset?.symbol ?? 'stock token'}
+                {text('Buy', '购买')}{' '}
+                {selectedMarketAsset?.symbol ?? text('stock token', '股票代币')}
               </DialogTitle>
+              <DialogDescription className="sr-only">
+                {text(
+                  'Review the amount, quote, safety checks, exact wallet request, and final receipt for this non-custodial trade.',
+                  '审核这笔非托管交易的金额、报价、安全检查、精确钱包请求和最终交易凭证。'
+                )}
+              </DialogDescription>
               <TradeProgress currentStep={tradeStep} />
             </div>
 
@@ -1195,7 +1444,10 @@ export function TradePage() {
                         <div className="flex min-w-0 items-center gap-3">
                           <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#0a0a0a]/12 bg-[#ffffff] p-2">
                             <img
-                              alt={`${companyName(selectedMarketAsset.name)} logo`}
+                              alt={text(
+                                `${companyName(selectedMarketAsset.name)} logo`,
+                                `${companyName(selectedMarketAsset.name)} 标志`
+                              )}
                               className="h-full w-full object-contain"
                               onError={(event) => {
                                 event.currentTarget.src =
@@ -1209,7 +1461,8 @@ export function TradePage() {
                               {companyName(selectedMarketAsset.name)}
                             </strong>
                             <span className="mt-1 block font-mono text-[10px] uppercase tracking-widest text-[#0a0a0a]/50">
-                              {selectedMarketAsset.symbol} · tokenized equity
+                              {selectedMarketAsset.symbol} ·{' '}
+                              {text('Stock Token', '股票代币')}
                             </span>
                           </div>
                         </div>
@@ -1218,15 +1471,19 @@ export function TradePage() {
                         </span>
                       </div>
                       <h3 className="mb-0 mt-5 text-xl font-bold uppercase tracking-tight text-[#0a0a0a]">
-                        Swap USDG for {selectedMarketAsset.symbol}
+                        {text('Swap USDG for', '使用 USDG 兑换')}{' '}
+                        {selectedMarketAsset.symbol}
                       </h3>
                       <p className="mb-0 mt-2 text-xs leading-5 text-[#0a0a0a]/60">
-                        Your wallet reviews and broadcasts every transaction.
+                        {text(
+                          'Your wallet reviews and broadcasts every transaction.',
+                          '每笔交易均由您的钱包核对并广播。'
+                        )}
                       </p>
                     </>
                   ) : (
                     <h3 className="m-0 text-xl font-bold uppercase tracking-tight text-[#0a0a0a]">
-                      Choose a stock token
+                      {text('Choose a stock token', '选择股票代币')}
                     </h3>
                   )}
                 </div>
@@ -1239,11 +1496,16 @@ export function TradePage() {
                       <div>
                         <strong className="block text-xs text-[#0a0a0a]">
                           {selectedMarketAsset.unavailableLabel ??
-                            'No approved liquidity pool'}
+                            text(
+                              'No approved liquidity pool',
+                              '暂无允许列表中的流动性池'
+                            )}
                         </strong>
                         <span className="mt-1 block text-xs leading-5 text-[#0a0a0a]/55">
-                          This token is visible from Robinhood’s feed but cannot
-                          be swapped through DINO yet.
+                          {text(
+                            'This token is visible from Robinhood’s feed but cannot be swapped through DINO yet.',
+                            '此代币已出现在 Robinhood 数据中，但目前还不能通过 DINO 兑换。'
+                          )}
                         </span>
                       </div>
                     </div>
@@ -1255,7 +1517,7 @@ export function TradePage() {
                         className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#0a0a0a]/50"
                         htmlFor="trade-amount"
                       >
-                        You pay
+                        {text('You pay', '您支付')}
                       </label>
                       <div className="flex items-center gap-2">
                         <span
@@ -1263,17 +1525,29 @@ export function TradePage() {
                           title={inputTokenBalanceAmount?.exactLabel}
                         >
                           {wallet.address === null
-                            ? 'Connect wallet to see balance'
+                            ? text(
+                                'Connect wallet to see balance',
+                                '连接钱包以查看余额'
+                              )
                             : wallet.chainId !== supportedEconomicChainId
-                              ? 'Switch network to see balance'
+                              ? text(
+                                  'Switch network to see balance',
+                                  '切换网络以查看余额'
+                                )
                               : inputTokenBalance.isPending
-                                ? 'Balance: checking…'
+                                ? text('Balance: checking…', '余额：正在查询…')
                                 : inputTokenBalanceAmount
-                                  ? `Balance: ${inputTokenBalanceAmount.compactLabel}`
-                                  : 'Balance unavailable'}
+                                  ? text(
+                                      `Balance: ${inputTokenBalanceAmount.compactLabel}`,
+                                      `余额：${inputTokenBalanceAmount.compactLabel}`
+                                    )
+                                  : text('Balance unavailable', '无法获取余额')}
                         </span>
                         <button
-                          aria-label="Use maximum USDG balance"
+                          aria-label={text(
+                            'Use maximum USDG balance',
+                            '使用可用的最大 USDG 余额'
+                          )}
                           className="rounded-full border border-[#0a0a0a]/15 px-2 py-1 font-mono text-[9px] font-bold uppercase tracking-wider transition hover:border-[#0a0a0a] hover:bg-[#ccff00]/35 disabled:cursor-not-allowed disabled:opacity-35"
                           disabled={
                             inputTokenBalance.data === undefined ||
@@ -1302,7 +1576,7 @@ export function TradePage() {
                           }}
                           type="button"
                         >
-                          Max
+                          {text('Max', '最大')}
                         </button>
                       </div>
                     </div>
@@ -1329,10 +1603,10 @@ export function TradePage() {
                         }}
                         placeholder={
                           selectedMarketAsset?.uniswapEligible !== true
-                            ? 'Pool required'
+                            ? text('Pool required', '需要流动性池')
                             : wallet.address
-                              ? 'Amount in USDG'
-                              : 'Connect wallet first'
+                              ? text('Amount in USDG', 'USDG 金额')
+                              : text('Connect wallet first', '请先连接钱包')
                         }
                         value={amountInput}
                       />
@@ -1351,7 +1625,7 @@ export function TradePage() {
                       className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#0a0a0a]/50"
                       htmlFor="trade-asset"
                     >
-                      You receive
+                      {text('You receive', '您将收到')}
                     </label>
                     <Select
                       disabled={
@@ -1376,15 +1650,21 @@ export function TradePage() {
                       }
                     >
                       <SelectTrigger
-                        aria-label="You receive"
+                        aria-label={text('You receive', '您将收到')}
                         className="mt-3 h-14 w-full rounded-xl border-[#0a0a0a]/18 bg-white/75 px-4 text-left text-[#0a0a0a] shadow-none transition hover:border-[#0a0a0a]/35 focus:ring-[#0a0a0a]/25 focus:ring-offset-0 disabled:bg-white/35 [&>svg]:h-5 [&>svg]:w-5 [&>svg]:text-[#0a0a0a]/60"
                         id="trade-asset"
                       >
                         <SelectValue
                           placeholder={
                             selectedMarketAsset?.uniswapEligible === false
-                              ? 'No approved liquidity pool'
-                              : 'Choose a verified Stock Token'
+                              ? text(
+                                  'No approved liquidity pool',
+                                  '暂无允许列表中的流动性池'
+                                )
+                              : text(
+                                  'Choose a verified Stock Token',
+                                  '选择已验证的股票代币'
+                                )
                           }
                         >
                           {selectedMarketAsset?.uniswapEligible ? (
@@ -1397,8 +1677,11 @@ export function TradePage() {
                                   {companyName(selectedMarketAsset.name)}
                                 </strong>
                                 <span className="mt-0.5 block truncate font-mono text-[9px] font-normal uppercase tracking-wider text-[#0a0a0a]/50">
-                                  {selectedMarketAsset.symbol} · verified stock
-                                  token
+                                  {selectedMarketAsset.symbol} ·{' '}
+                                  {text(
+                                    'verified stock token',
+                                    '已验证的股票代币'
+                                  )}
                                 </span>
                               </span>
                             </span>
@@ -1434,7 +1717,7 @@ export function TradePage() {
                     </Select>
                     {quoteResult?.quotes[0]?.status === 'available' ? (
                       <div className="mt-3 flex items-center justify-between gap-3 text-xs text-[#0a0a0a]/60">
-                        <span>Estimated output</span>
+                        <span>{text('Estimated output', '预计收到')}</span>
                         <TokenAmount
                           atomic={quoteResult.quotes[0].expectedOutput}
                           decimals={outputTokenDecimals}
@@ -1448,10 +1731,16 @@ export function TradePage() {
                     <LabeledInput
                       helper={
                         /^\d+$/.test(slippage)
-                          ? `${slippage} bps = ${formatBasisPoints(slippage)}%. This is the maximum quote movement you accept.`
-                          : 'Controls how far the execution may move from the displayed quote.'
+                          ? text(
+                              `${slippage} bps = ${formatBasisPoints(slippage)}%. This is the maximum quote movement you accept.`,
+                              `${slippage} 个基点 = ${formatBasisPoints(slippage)}%。这是您可接受的最大报价变动。`
+                            )
+                          : text(
+                              'Controls how far the execution may move from the displayed quote.',
+                              '控制实际成交价格最多可偏离当前显示报价多少。'
+                            )
                       }
-                      label="Slippage tolerance"
+                      label={text('Slippage tolerance', '滑点容差')}
                       onChange={(value) => {
                         setSlippage(value);
                         clearAfterEligibility();
@@ -1462,8 +1751,14 @@ export function TradePage() {
                       value={slippage}
                     />
                     <LabeledInput
-                      helper="The transaction must execute before this wallet-signed deadline."
-                      label="Transaction deadline (minutes)"
+                      helper={text(
+                        'The transaction must execute before this wallet-signed deadline.',
+                        '交易必须在钱包签署的截止时间前执行。'
+                      )}
+                      label={text(
+                        'Transaction deadline (minutes)',
+                        '交易截止时间（分钟）'
+                      )}
                       onChange={(value) => {
                         setDeadlineMinutes(value);
                         clearAfterEligibility();
@@ -1514,20 +1809,28 @@ export function TradePage() {
                   {receipt ? (
                     <div className="rounded-xl border border-[#0a0a0a]/15 bg-[#0a0a0a] px-4 py-4 text-[#f5f3ee]">
                       <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#f5f3ee]/60">
-                        Completed transaction · Step {receiptStepIndex + 1} of{' '}
-                        {plan?.steps.length ?? 1}
+                        {text(
+                          `Completed transaction · Step ${receiptStepIndex + 1} of ${plan?.steps.length ?? 1}`,
+                          `已完成的交易 · 第 ${receiptStepIndex + 1} 步，共 ${plan?.steps.length ?? 1} 步`
+                        )}
                       </div>
                       <h3 className="mb-0 mt-2 text-lg font-bold capitalize">
-                        {receiptStatusLabel(receipt.status)}
+                        {receiptStatusLabel(receipt.status, text)}
                         {plan?.steps[receiptStepIndex]?.kind === 'swap'
-                          ? ' · Swap'
-                          : ' · Token approval'}
+                          ? text(' · Swap', ' · 兑换')
+                          : text(' · Token approval', ' · 代币授权')}
                       </h3>
                       <p className="mb-0 mt-1 text-xs leading-5 text-[#f5f3ee]/65">
                         {receipt.status === 'final' &&
                         receiptStepIndex + 1 < (plan?.steps.length ?? 1)
-                          ? 'The spending approval finalized on-chain. DINO is preparing the actual swap for your review; MetaMask will require a second confirmation.'
-                          : 'DINO observed the submitted transaction on-chain. The wallet remained in control throughout.'}
+                          ? text(
+                              'The spending approval finalized on-chain. DINO is preparing the actual swap for your review; MetaMask will require a second confirmation.',
+                              '支出授权已在链上最终确认。DINO 正在准备实际兑换供您核对；MetaMask 将要求第二次确认。'
+                            )
+                          : text(
+                              'DINO observed the submitted transaction on-chain. The wallet remained in control throughout.',
+                              'DINO 已在链上观测到提交的交易。整个过程中，控制权始终在您的钱包中。'
+                            )}
                       </p>
                       <a
                         className="mt-3 inline-flex font-mono text-[10px] text-[#4a6600] underline decoration-[#4a6600]/40 underline-offset-4"
@@ -1536,8 +1839,10 @@ export function TradePage() {
                         target="_blank"
                         title={receipt.transactionHash}
                       >
-                        View {shortContract(receipt.transactionHash)} on
-                        explorer
+                        {text(
+                          `View ${shortContract(receipt.transactionHash)} on explorer`,
+                          `在区块浏览器中查看 ${shortContract(receipt.transactionHash)}`
+                        )}
                       </a>
                     </div>
                   ) : null}
@@ -1558,7 +1863,10 @@ export function TradePage() {
                       rel="noreferrer"
                       target="_blank"
                     >
-                      Verify with {blockedPermission.issuer}
+                      {text(
+                        `Request wallet access from ${blockedPermission.issuer}`,
+                        `前往 ${blockedPermission.issuer} 申请钱包授权`
+                      )}
                     </a>
                   ) : null}
 
@@ -1569,79 +1877,99 @@ export function TradePage() {
                     type="button"
                   >
                     {preparingNextStep
-                      ? 'Preparing swap for review'
+                      ? text(
+                          'Preparing swap for review',
+                          '正在准备兑换供您核对'
+                        )
                       : (primary?.label ?? fallbackLabel)}
                   </button>
 
                   <div className="grid gap-2 border-t border-[#0a0a0a]/10 pt-4">
                     <GateRow
                       Icon={Wallet}
-                      label="Wallet connection"
-                      value={wallet.address ? 'Connected' : 'Not connected'}
+                      label={text('Wallet connection', '钱包连接')}
+                      value={
+                        wallet.address
+                          ? text('Connected', '已连接')
+                          : text('Not connected', '未连接')
+                      }
                     />
                     <GateRow
                       Icon={ShieldCheck}
-                      label="Verified directory entries"
+                      label={text(
+                        'Verified directory entries',
+                        '已验证的目录条目'
+                      )}
                       value={
                         assets.data
                           ? String(assets.data.items.length)
                           : assets.isError
-                            ? 'Unavailable'
-                            : 'Checking'
+                            ? text('Unavailable', '不可用')
+                            : text('Checking', '正在检查')
                       }
                     />
                     <GateRow
                       Icon={LockKeyhole}
-                      label="Uniswap pool permissions"
+                      label={text(
+                        'Uniswap pool permissions',
+                        'Uniswap 流动性池权限'
+                      )}
                       value={permissionLabel}
                     />
                     <GateRow
                       Icon={ShieldCheck}
-                      label="Market availability"
+                      label={text('Market availability', '市场可用性')}
                       value={
                         eligibility?.status === 'eligible'
-                          ? 'Available'
+                          ? text('Available', '可用')
                           : wallet.address
-                            ? 'Required'
-                            : 'Unavailable'
+                            ? text('Required', '需要完成')
+                            : text('Unavailable', '不可用')
                       }
                     />
                     <GateRow
                       Icon={Route}
-                      label="DEX quote API"
+                      label={text('DEX quote API', 'DEX 报价 API')}
                       value={
                         quoteResult
-                          ? 'on-chain DEX'
+                          ? text('on-chain DEX', '链上 DEX')
                           : wallet.address
-                            ? 'Required'
-                            : 'Unavailable'
+                            ? text('Required', '需要完成')
+                            : text('Unavailable', '不可用')
                       }
                     />
                     <GateRow
                       Icon={ArrowDownUp}
-                      label="Wallet transaction"
+                      label={text('Wallet transaction', '钱包交易')}
                       value={
-                        receipt?.status ??
+                        (receipt
+                          ? receiptStatusLabel(receipt.status, text)
+                          : undefined) ??
                         (plan
-                          ? 'Prepared'
+                          ? text('Prepared', '已准备')
                           : wallet.address
-                            ? 'Required'
-                            : 'Unavailable')
+                            ? text('Required', '需要完成')
+                            : text('Unavailable', '不可用'))
                       }
                     />
                   </div>
 
                   <p className="mb-0 text-xs leading-5 text-[#0a0a0a]/55">
-                    DINO returns a bounded transaction for your wallet. It never
-                    holds funds, private keys, or wallet signatures.
+                    {text(
+                      'DINO returns a bounded transaction for your wallet. It never holds funds, private keys, or wallet signatures.',
+                      'DINO 向您的钱包返回一笔范围明确的交易。DINO 永远不会保管资金、私钥或钱包签名。'
+                    )}
                   </p>
                   <div className="rounded-xl border border-[#0a0a0a]/12 bg-white/55 px-4 py-3 font-mono text-[10px] uppercase tracking-widest text-[#0a0a0a]/60">
-                    Network:{' '}
+                    {text('Network:', '网络：')}{' '}
                     {wallet.chainId === supportedEconomicChainId
                       ? 'Robinhood Chain'
                       : wallet.chainId
-                        ? `Unsupported chain ${wallet.chainId}`
-                        : 'Connect wallet'}
+                        ? text(
+                            `Unsupported chain ${wallet.chainId}`,
+                            `不支持的网络 ${wallet.chainId}`
+                          )
+                        : text('Connect wallet', '连接钱包')}
                   </div>
                 </div>
               </Card>
@@ -1652,8 +1980,6 @@ export function TradePage() {
     </div>
   );
 }
-
-const tradeSteps = ['Amount', 'Quote', 'Checks', 'Wallet', 'Receipt'] as const;
 
 function tradeProgressIndex(
   phase: EconomicFlowPhase,
@@ -1708,9 +2034,17 @@ function tradeProgressIndex(
 }
 
 function TradeProgress({ currentStep }: { currentStep: number }) {
+  const { text } = useI18n();
+  const tradeSteps = [
+    text('Amount', '金额'),
+    text('Quote', '报价'),
+    text('Checks', '检查'),
+    text('Wallet', '钱包'),
+    text('Receipt', '凭证')
+  ];
   return (
     <ol
-      aria-label="Trade progress"
+      aria-label={text('Trade progress', '交易进度')}
       className="mt-4 flex gap-2 overflow-x-auto pb-1"
     >
       {tradeSteps.map((step, index) => {
@@ -1806,25 +2140,26 @@ function VenueOption({
   outputSymbol: string;
   quote: TrackBQuoteResult['quotes'][number];
 }) {
+  const { date, number, text } = useI18n();
   const feePercent =
     quote.status === 'available' && BigInt(quote.exactInput) > 0n
-      ? (
-          (Number(quote.venueFee.amount) / Number(quote.exactInput)) *
-          100
-        ).toLocaleString('en-US', { maximumFractionDigits: 4 })
+      ? number(
+          (Number(quote.venueFee.amount) / Number(quote.exactInput)) * 100,
+          { maximumFractionDigits: 4 }
+        )
       : null;
   return (
     <div className="rounded-xl border border-[#0a0a0a]/15 bg-white/60 p-4">
       <div className="flex items-center justify-between gap-3">
         <span className="font-mono text-[10px] uppercase tracking-widest text-[#0a0a0a]/55">
-          on-chain DEX
+          {text('on-chain DEX', '链上 DEX')}
         </span>
       </div>
       {quote.status === 'available' ? (
         <>
           <div className="mt-3">
             <div className="text-[10px] uppercase tracking-wider text-[#0a0a0a]/45">
-              Estimated amount received
+              {text('Estimated amount received', '预计收到数量')}
             </div>
             <div className="mt-1 text-lg font-bold text-[#0a0a0a]">
               <TokenAmount
@@ -1836,8 +2171,11 @@ function VenueOption({
           </div>
           <dl className="mb-0 mt-4 grid gap-3 text-xs text-[#0a0a0a]/65 sm:grid-cols-3">
             <QuoteFact
-              detail="Your transaction will reject below this amount."
-              label="Minimum received"
+              detail={text(
+                'Your transaction will reject below this amount.',
+                '如果实际收到数量低于此值，交易将失败。'
+              )}
+              label={text('Minimum received', '最少收到')}
               value={
                 <TokenAmount
                   atomic={quote.minimumOutput}
@@ -1849,10 +2187,16 @@ function VenueOption({
             <QuoteFact
               detail={
                 feePercent === null
-                  ? 'Charged by the selected pool.'
-                  : `${feePercent}% of the input amount. DINO adds no protocol fee.`
+                  ? text(
+                      'Charged by the selected pool.',
+                      '由所选流动性池收取。'
+                    )
+                  : text(
+                      `${feePercent}% of the input amount. DINO adds no protocol fee.`,
+                      `输入金额的 ${feePercent}%。DINO 不收取协议费。`
+                    )
               }
-              label="Pool fee"
+              label={text('Pool fee', '流动性池手续费')}
               value={
                 <TokenAmount
                   atomic={quote.venueFee.amount}
@@ -1862,9 +2206,12 @@ function VenueOption({
               }
             />
             <QuoteFact
-              detail="Request a new quote after this time."
-              label="Quote valid until"
-              value={new Date(quote.expiresAt).toLocaleTimeString([], {
+              detail={text(
+                'Request a new quote after this time.',
+                '超过此时间后请重新获取报价。'
+              )}
+              label={text('Quote valid until', '报价有效期至')}
+              value={date(quote.expiresAt, {
                 hour: 'numeric',
                 minute: '2-digit',
                 second: '2-digit'
@@ -1874,7 +2221,7 @@ function VenueOption({
         </>
       ) : (
         <p className="mb-0 mt-3 text-xs capitalize text-[#0a0a0a]/60">
-          {quote.reason.replaceAll('_', ' ')}
+          {localizedQuoteReason(quote.reason, text)}
         </p>
       )}
     </div>
@@ -1912,33 +2259,39 @@ function ObligationSummary({
   preflight: Extract<TrackBActionPreflightResult, { status: 'available' }>;
   symbol: string;
 }) {
+  const { text } = useI18n();
   const obligation = preflight.obligations[0];
   const observation = preflight.observations[0];
   if (obligation === undefined || observation === undefined) return null;
-  const required = readableAmount(obligation.amount, decimals, symbol);
+  const required = readableAmount(obligation.amount, decimals, symbol, 8, text);
   const available = readableAmount(
     observation.spendableBalance,
     decimals,
-    symbol
+    symbol,
+    8,
+    text
   );
   return (
     <div className="rounded-xl border border-[#0a0a0a]/12 bg-white/55 px-4 py-3">
       <div className="flex items-center gap-2 text-xs font-bold text-[#0a0a0a]">
         <CheckCircle2 className="h-4 w-4 text-emerald-700" />
-        Wallet can cover this trade
+        {text('Wallet can cover this trade', '钱包余额足以完成此交易')}
       </div>
       <div className="mt-2 grid gap-1 text-xs leading-5 text-[#0a0a0a]/65 sm:grid-cols-2">
         <span>
-          Required: <strong>{required.compactLabel}</strong>
+          {text('Required:', '所需金额：')}{' '}
+          <strong>{required.compactLabel}</strong>
         </span>
         <span>
-          Available: <strong>{available.compactLabel}</strong>
+          {text('Available:', '可用金额：')}{' '}
+          <strong>{available.compactLabel}</strong>
         </span>
       </div>
       <p className="mb-0 mt-2 text-[10px] leading-4 text-[#0a0a0a]/50">
-        Read from your public wallet at block{' '}
-        {formatIntegerAmount(observation.blockNumber)}. This is a balance check,
-        not a charge. DINO adds no protocol fee.
+        {text(
+          `Read from your public wallet at block ${formatIntegerAmount(observation.blockNumber)}. This is a balance check, not a charge. DINO adds no protocol fee.`,
+          `数据读取自区块 ${formatIntegerAmount(observation.blockNumber)} 时您钱包的公开链上余额。这只是余额检查，并不会扣款。DINO 不收取协议费。`
+        )}
       </p>
     </div>
   );
@@ -1955,11 +2308,13 @@ function TokenAmount({
   significantFractionDigits?: number;
   symbol: string;
 }) {
+  const { text } = useI18n();
   const amount = readableAmount(
     atomic,
     decimals,
     symbol,
-    significantFractionDigits
+    significantFractionDigits,
+    text
   );
   return (
     <span className="font-semibold text-[#0a0a0a]" title={amount.exactLabel}>
@@ -1972,7 +2327,8 @@ function readableAmount(
   atomic: string,
   decimals: number,
   symbol: string,
-  significantFractionDigits = 8
+  significantFractionDigits = 8,
+  text?: Translate
 ) {
   const formatted = formatAtomicTokenAmount(
     atomic,
@@ -1980,9 +2336,14 @@ function readableAmount(
     significantFractionDigits
   );
   if (formatted === null) {
+    const baseUnits = `${atomic} ${symbol} base units`;
     return {
-      compactLabel: `${atomic} ${symbol} base units`,
-      exactLabel: `${atomic} ${symbol} base units`
+      compactLabel: text
+        ? text(baseUnits, `${atomic} ${symbol} 最小单位`)
+        : baseUnits,
+      exactLabel: text
+        ? text(baseUnits, `${atomic} ${symbol} 最小单位`)
+        : baseUnits
     };
   }
   return {
@@ -1999,12 +2360,15 @@ function formatBasisPoints(value: string) {
     .replace(/^-0$/, '0');
 }
 
-function receiptStatusLabel(status: ReceiptResponse['status']) {
+function receiptStatusLabel(
+  status: ReceiptResponse['status'],
+  text: Translate
+) {
   const labels: Record<ReceiptResponse['status'], string> = {
-    failed: 'Transaction failed',
-    final: 'Transaction finalized',
-    orphaned: 'Receipt orphaned',
-    pending: 'Confirmation pending'
+    failed: text('Transaction failed', '交易失败'),
+    final: text('Transaction finalized', '交易已最终确认'),
+    orphaned: text('Receipt orphaned', '交易凭证因链重组失效'),
+    pending: text('Confirmation pending', '等待确认')
   };
   return labels[status];
 }
@@ -2028,20 +2392,25 @@ function TransactionReview({
   plan: TrackBTransactionPlan;
   request: CanonicalWalletTransaction;
 }) {
+  const { number, text } = useI18n();
   const step = plan.steps[activeStepIndex];
   if (step === undefined) return null;
   const exactInput = readableAmount(
     plan.exactInput,
     inputDecimals,
-    inputSymbol
+    inputSymbol,
+    8,
+    text
   );
   const minimumOutput = readableAmount(
     plan.minimumOutput,
     outputDecimals,
-    outputSymbol
+    outputSymbol,
+    8,
+    text
   );
-  const maximumFee = readableAmount(gas.maxNativeCost, 18, 'ETH', 6);
-  const nativeBalance = readableAmount(gas.nativeBalance, 18, 'ETH', 8);
+  const maximumFee = readableAmount(gas.maxNativeCost, 18, 'ETH', 6, text);
+  const nativeBalance = readableAmount(gas.nativeBalance, 18, 'ETH', 8, text);
   const feeCoverage =
     BigInt(gas.maxNativeCost) > 0n
       ? Number((BigInt(gas.nativeBalance) * 10n) / BigInt(gas.maxNativeCost)) /
@@ -2051,102 +2420,168 @@ function TransactionReview({
   return (
     <div className="rounded-2xl border border-[#0a0a0a]/15 bg-white/60 p-4">
       <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#0a0a0a]/50">
-        Review before opening MetaMask
+        {text('Review before opening MetaMask', '打开 MetaMask 前请核对')}
       </div>
       <div className="mt-3 rounded-xl border border-[#0a0a0a]/10 bg-[#ccff00]/20 px-4 py-3 text-sm leading-6 text-[#0a0a0a]/75">
         <strong className="text-[#0a0a0a]">
-          {isSwap ? 'What this transaction does: ' : 'Permission requested: '}
+          {isSwap
+            ? text('What this transaction does: ', '此交易将执行：')
+            : text('Permission requested: ', '请求的授权：')}
         </strong>
         {isSwap
-          ? `Swaps exactly ${exactInput.compactLabel} for at least ${minimumOutput.compactLabel}. Tokens and any refund return to your wallet.`
-          : `Allows the approved on-chain DEX router to spend exactly ${exactInput.compactLabel}. This step does not perform the swap.`}
+          ? text(
+              `Swaps exactly ${exactInput.compactLabel} for at least ${minimumOutput.compactLabel}. Tokens and any refund return to your wallet.`,
+              `使用恰好 ${exactInput.compactLabel} 兑换至少 ${minimumOutput.compactLabel}。收到的代币及任何退款都会返回您的钱包。`
+            )
+          : text(
+              `Allows the approved on-chain DEX router to spend exactly ${exactInput.compactLabel}. This step does not perform the swap.`,
+              `允许已配置的链上 DEX 路由合约使用恰好 ${exactInput.compactLabel}。此步骤不会执行兑换。`
+            )}
       </div>
       <div className="mt-4 grid gap-3 text-xs text-[#0a0a0a]/65">
         <ReviewRow
-          detail={step.kind.replaceAll('_', ' ')}
-          label="Step"
-          value={`${activeStepIndex + 1} of ${plan.steps.length} · ${
-            isSwap ? 'Swap' : 'Token approval'
-          }`}
+          detail={
+            isSwap ? text('swap', '兑换') : text('token approval', '代币授权')
+          }
+          label={text('Step', '步骤')}
+          value={text(
+            `${activeStepIndex + 1} of ${plan.steps.length} · ${
+              isSwap ? 'Swap' : 'Token approval'
+            }`,
+            `第 ${activeStepIndex + 1} 步，共 ${plan.steps.length} 步 · ${
+              isSwap ? '兑换' : '代币授权'
+            }`
+          )}
         />
         <ReviewRow
-          copyLabel="From address"
+          copyLabel={text('From address', '发送地址')}
           copyValue={request.from}
-          detail="The public account MetaMask will submit this transaction from."
-          label="From"
+          detail={text(
+            'The public account MetaMask will submit this transaction from.',
+            'MetaMask 将从此公开账户提交交易。'
+          )}
+          label={text('From', '发送方')}
           mono
-          value={`Your wallet · ${shortContract(request.from)}`}
+          value={text(
+            `Your wallet · ${shortContract(request.from)}`,
+            `您的钱包 · ${shortContract(request.from)}`
+          )}
         />
         <ReviewRow
-          copyLabel="Contract address"
+          copyLabel={text('Contract address', '合约地址')}
           copyValue={request.to}
           detail={
             isSwap
-              ? 'The approved on-chain DEX router that receives the swap instructions.'
-              : `The ${inputSymbol} token contract that receives this approval.`
+              ? text(
+                  'The approved on-chain DEX router that receives the swap instructions.',
+                  '接收兑换指令的已配置链上 DEX 路由合约。'
+                )
+              : text(
+                  `The ${inputSymbol} token contract that receives this approval.`,
+                  `接收此授权的 ${inputSymbol} 代币合约。`
+                )
           }
-          label="Contract"
+          label={text('Contract', '合约')}
           mono
           value={`${
-            isSwap ? 'Approved on-chain DEX router' : `${inputSymbol} token`
+            isSwap
+              ? text(
+                  'Approved on-chain DEX router',
+                  '已配置的链上 DEX 路由合约'
+                )
+              : text(`${inputSymbol} token`, `${inputSymbol} 代币`)
           } · ${shortContract(request.to)}`}
         />
         <ReviewRow
-          detail="No native ETH is transferred. ETH is used only for gas."
-          label="Native value"
+          detail={text(
+            'No native ETH is transferred. ETH is used only for gas.',
+            '不会转移原生 ETH。ETH 仅用于支付 Gas。'
+          )}
+          label={text('Native value', '原生代币转账金额')}
           value="0 ETH"
         />
-        <ReviewRow detail={plan.venueId} label="Venue" value="on-chain DEX" />
         <ReviewRow
-          detail={`Exact atomic amount: ${plan.exactInput}`}
-          label="You spend"
+          detail={plan.venueId}
+          label={text('Venue', '交易场所')}
+          value={text('on-chain DEX', '链上 DEX')}
+        />
+        <ReviewRow
+          detail={text(
+            `Exact atomic amount: ${plan.exactInput}`,
+            `精确最小单位数量：${plan.exactInput}`
+          )}
+          label={text('You spend', '您将支付')}
           value={exactInput.compactLabel}
         />
         <ReviewRow
-          detail={`Exact floor: ${minimumOutput.exactLabel}`}
-          label="You receive at least"
+          detail={text(
+            `Exact floor: ${minimumOutput.exactLabel}`,
+            `精确最低数量：${minimumOutput.exactLabel}`
+          )}
+          label={text('You receive at least', '您至少收到')}
           value={minimumOutput.compactLabel}
         />
         <ReviewRow
-          copyLabel="Recipient address"
+          copyLabel={text('Recipient address', '接收地址')}
           copyValue={plan.recipient}
-          detail="The public account that receives the output tokens."
-          label="Recipient"
+          detail={text(
+            'The public account that receives the output tokens.',
+            '接收输出代币的公开账户。'
+          )}
+          label={text('Recipient', '接收方')}
           mono
-          value={`Your wallet · ${shortContract(plan.recipient)}`}
+          value={text(
+            `Your wallet · ${shortContract(plan.recipient)}`,
+            `您的钱包 · ${shortContract(plan.recipient)}`
+          )}
         />
         <ReviewRow
           detail={step.calldataHash}
-          label="Transaction fingerprint"
+          label={text('Transaction fingerprint', '交易指纹')}
           mono
           value={shortContract(step.calldataHash)}
         />
         <ReviewRow
-          detail="A simulation-based estimate of computation required."
-          label="Estimated gas"
-          value={`${formatIntegerAmount(gas.gasEstimate)} gas units`}
+          detail={text(
+            'A simulation-based estimate of computation required.',
+            '基于模拟计算得出的运算量估计。'
+          )}
+          label={text('Estimated gas', '预估 Gas')}
+          value={text(
+            `${formatIntegerAmount(gas.gasEstimate)} gas units`,
+            `${formatIntegerAmount(gas.gasEstimate)} Gas 单位`
+          )}
         />
         <ReviewRow
-          detail="A conservative ceiling. MetaMask determines the final network fee."
-          label="Maximum network fee"
+          detail={text(
+            'A conservative ceiling. MetaMask determines the final network fee.',
+            '保守估算的费用上限。最终网络费用由 MetaMask 确定。'
+          )}
+          label={text('Maximum network fee', '最高网络费用')}
           value={maximumFee.compactLabel}
         />
         <ReviewRow
           detail={
             feeCoverage === null
-              ? 'Connected wallet gas balance.'
-              : `Covers about ${feeCoverage.toLocaleString('en-US', {
-                  maximumFractionDigits: 1
-                })}× this maximum estimate.`
+              ? text('Connected wallet gas balance.', '已连接钱包的 Gas 余额。')
+              : text(
+                  `Covers about ${number(feeCoverage, {
+                    maximumFractionDigits: 1
+                  })}× this maximum estimate.`,
+                  `约可支付此最高估算费用的 ${number(feeCoverage, {
+                    maximumFractionDigits: 1
+                  })} 倍。`
+                )
           }
-          label="Gas balance"
+          label={text('Gas balance', 'Gas 余额')}
           value={nativeBalance.compactLabel}
         />
       </div>
       <p className="mb-0 mt-3 text-xs leading-5 text-[#0a0a0a]/55">
-        DINO sends the reviewed contract, calldata, recipient, and zero native
-        value to MetaMask without adding a nonce or fee. MetaMask controls the
-        final network fee and submission.
+        {text(
+          'DINO sends the reviewed contract, calldata, recipient, and zero native value to MetaMask without adding a nonce or fee. MetaMask controls the final network fee and submission.',
+          'DINO 会将已核对的合约、调用数据、接收方和零原生代币转账金额发送给 MetaMask，不会添加 nonce 或费用字段。最终网络费用及交易提交均由 MetaMask 控制。'
+        )}
       </p>
     </div>
   );
@@ -2208,6 +2643,7 @@ function CopyableReviewValue({
   mono: boolean;
   value: string;
 }) {
+  const { text } = useI18n();
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>(
     'idle'
   );
@@ -2223,10 +2659,10 @@ function CopyableReviewValue({
 
   return (
     <button
-      aria-label={`Copy ${copyLabel}`}
+      aria-label={text(`Copy ${copyLabel}`, `复制${copyLabel}`)}
       className="group flex w-full max-w-xl items-center justify-between gap-3 rounded-lg border border-[#0a0a0a]/12 bg-white/70 px-3 py-2 text-left transition hover:border-[#0a0a0a]/30 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a0a0a]"
       onClick={() => void copyToClipboard()}
-      title={`Copy full ${copyLabel}`}
+      title={text(`Copy full ${copyLabel}`, `复制完整${copyLabel}`)}
       type="button"
     >
       <span
@@ -2243,12 +2679,14 @@ function CopyableReviewValue({
         {copyState === 'copied' ? (
           <>
             <Check aria-hidden="true" className="h-3.5 w-3.5" />
-            Copied
+            {text('Copied', '已复制')}
           </>
         ) : (
           <>
             <Copy aria-hidden="true" className="h-3.5 w-3.5" />
-            {copyState === 'failed' ? 'Copy failed' : 'Copy'}
+            {copyState === 'failed'
+              ? text('Copy failed', '复制失败')
+              : text('Copy', '复制')}
           </>
         )}
       </span>

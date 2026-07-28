@@ -21,7 +21,7 @@ import { CTASection } from '@/components/sections/CTASection';
 
 const Index = () => {
   return (
-    <div className="min-h-screen bg-background text-foreground relative">
+    <div className="relative min-h-screen overflow-x-hidden bg-background text-foreground">
       {/* Site-wide glyph grid fixed backdrop (behind hero + all sections). */}
       <div className="fixed inset-0 z-0 pointer-events-none">
         <GlyphGrid className="w-full h-full" opacity={0.45} />

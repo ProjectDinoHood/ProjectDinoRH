@@ -3,17 +3,25 @@ import { SectionLabel } from '@/components/shared/SectionLabel';
 import { FadeInOnScroll } from '@/components/shared/FadeInOnScroll';
 import { CornerMarkers } from '@/components/shared/CornerMarkers';
 import ledgerChain from '@/assets/ledger-chain-transparent.png.asset.json';
+import { useI18n } from '@/i18n';
 
 export const StatsSection: React.FC = () => {
+  const { text } = useI18n();
   return (
     <section id="metrics" className="relative py-24 lg:py-32 bg-black">
       <div className="max-w-[1400px] mx-auto px-6 lg:px-10">
         {/* Header */}
         <FadeInOnScroll className="text-center mb-12 lg:mb-16">
-          <SectionLabel text="PRODUCT GUARANTEES" centered className="mb-4" />
+          <SectionLabel
+            text={text('PRODUCT GUARANTEES', '产品原则')}
+            centered
+            className="mb-4"
+          />
           <h2 className="text-2xl md:text-3xl lg:text-[42px] font-bold leading-tight text-white uppercase max-w-3xl mx-auto">
-            Public contracts in. Neutral venue quotes out. Every value is
-            validated, and every transaction remains under wallet control.
+            {text(
+              'Public contracts in. Neutral venue quotes out. Every value is validated, and every transaction remains under wallet control.',
+              '输入公开合约，输出中立的交易场所报价。每项数据都经过验证，每笔交易始终由钱包控制。'
+            )}
           </h2>
         </FadeInOnScroll>
 
@@ -56,7 +64,10 @@ export const StatsSection: React.FC = () => {
               {/* Image */}
               <img
                 src={ledgerChain.url}
-                alt="Pixel chain illustrating validated public token data"
+                alt={text(
+                  'Pixel chain illustrating validated public token data',
+                  '展示经验证公开代币数据的像素风链条'
+                )}
                 className="relative z-10 absolute inset-0 w-full h-full object-contain p-4 md:p-8 transition-all duration-500 ease-out group-hover:scale-[1.02] group-hover:[filter:invert(1)_hue-rotate(180deg)_contrast(1.1)] will-change-transform"
                 loading="lazy"
               />

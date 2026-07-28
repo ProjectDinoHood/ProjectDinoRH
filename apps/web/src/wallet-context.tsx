@@ -9,6 +9,9 @@ import {
   type ReactNode
 } from 'react';
 import { encodeFunctionData, isAddress } from 'viem';
+import { useI18n } from './i18n.js';
+
+type Translate = (english: string, simplifiedChinese: string) => string;
 
 type ProviderRequest = {
   method: string;
@@ -148,7 +151,8 @@ function parseFeeBlock(
 
 function validateTransaction(
   transaction: CanonicalWalletTransaction,
-  connectedAddress: `0x${string}`
+  connectedAddress: `0x${string}`,
+  text: Translate
 ) {
   if (
     !isAddress(transaction.from) ||
@@ -157,7 +161,12 @@ function validateTransaction(
     !/^0x(?:[\da-f]{2})*$/i.test(transaction.data) ||
     transaction.value !== '0x0'
   ) {
-    throw new Error('The prepared transaction is invalid for this wallet.');
+    throw new Error(
+      text(
+        'The prepared transaction is invalid for this wallet.',
+        '已准备的交易不适用于此钱包。'
+      )
+    );
   }
 }
 
@@ -188,6 +197,7 @@ function isMethodNotFound(cause: unknown) {
 }
 
 export function WalletProvider({ children }: { children: ReactNode }) {
+  const { locale, text } = useI18n();
   const [address, setAddress] = useState<`0x${string}` | null>(null);
   const [chainId, setChainId] = useState<number | null>(null);
   const [connecting, setConnecting] = useState(false);
@@ -199,6 +209,10 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const bindingRef = useRef<ProviderBinding | null>(null);
   const operationRef = useRef(0);
   const locallyDisconnectedRef = useRef(false);
+
+  useEffect(() => {
+    setError(null);
+  }, [locale]);
 
   const detachProvider = useCallback(() => {
     const binding = bindingRef.current;
@@ -332,7 +346,12 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       operationRef.current += 1;
       locallyDisconnectedRef.current = true;
       setConnecting(false);
-      setError('No injected EVM wallet was detected.');
+      setError(
+        text(
+          'No injected EVM wallet was detected.',
+          '未检测到浏览器注入的 EVM 钱包。'
+        )
+      );
       return;
     }
 
@@ -360,7 +379,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       if (!nextAddress) {
         setAddress(null);
         setChainId(null);
-        setError('The wallet returned no valid account.');
+        setError(
+          text('The wallet returned no valid account.', '钱包未返回有效账户。')
+        );
         return;
       }
       setAddress(nextAddress);
@@ -374,8 +395,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       ) {
         setError(
           isUserRejectedRequest(cause)
-            ? 'Wallet connection was declined.'
-            : 'Unable to connect to the wallet.'
+            ? text('Wallet connection was declined.', '用户拒绝了钱包连接。')
+            : text('Unable to connect to the wallet.', '无法连接钱包。')
         );
       }
     } finally {
@@ -388,7 +409,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         setConnecting(false);
       }
     }
-  }, [bindProvider]);
+  }, [bindProvider, text]);
 
   const disconnect = useCallback(() => {
     locallyDisconnectedRef.current = true;
@@ -407,16 +428,23 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       chainId === null ||
       locallyDisconnectedRef.current
     ) {
-      throw new Error('Connect the wallet before continuing.');
+      throw new Error(
+        text('Connect the wallet before continuing.', '请先连接钱包再继续。')
+      );
     }
     return { address, provider };
-  }, [address, chainId]);
+  }, [address, chainId, text]);
 
   const switchChain = useCallback(
     async (requestedChainId: number) => {
       const session = requireBoundSession();
       if (!Number.isSafeInteger(requestedChainId) || requestedChainId <= 0) {
-        throw new Error('The requested wallet network is invalid.');
+        throw new Error(
+          text(
+            'The requested wallet network is invalid.',
+            '请求的钱包网络无效。'
+          )
+        );
       }
       try {
         await session.provider.request({
@@ -436,19 +464,22 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       } catch (cause) {
         throw new Error(
           isUserRejectedRequest(cause)
-            ? 'Network switch was declined.'
-            : 'The wallet could not switch networks.',
+            ? text('Network switch was declined.', '用户拒绝了网络切换。')
+            : text(
+                'The wallet could not switch networks.',
+                '钱包无法切换网络。'
+              ),
           { cause }
         );
       }
     },
-    [requireBoundSession]
+    [requireBoundSession, text]
   );
 
   const estimateGas = useCallback(
     async (transaction: CanonicalWalletTransaction) => {
       const session = requireBoundSession();
-      validateTransaction(transaction, session.address);
+      validateTransaction(transaction, session.address, text);
       try {
         const result = await session.provider.request({
           method: 'eth_estimateGas',
@@ -456,18 +487,17 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         });
         return parseHexQuantity(result, 'gas estimate');
       } catch (cause) {
-        if (
-          cause instanceof Error &&
-          cause.message.startsWith('The wallet returned')
-        ) {
-          throw cause;
-        }
-        throw new Error('The wallet could not estimate this transaction.', {
-          cause
-        });
+        console.error(cause);
+        throw new Error(
+          text(
+            'The wallet could not estimate this transaction.',
+            '钱包无法估算此交易。'
+          ),
+          { cause }
+        );
       }
     },
-    [requireBoundSession]
+    [requireBoundSession, text]
   );
 
   const getBlockReference = useCallback(async () => {
@@ -479,20 +509,16 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       });
       return parseBlockReference(blockResult);
     } catch (cause) {
-      if (
-        cause instanceof Error &&
-        cause.message.startsWith('The wallet returned')
-      ) {
-        throw cause;
-      }
+      console.error(cause);
       throw new Error(
-        'The wallet could not provide a current block reference.',
-        {
-          cause
-        }
+        text(
+          'The wallet could not provide a current block reference.',
+          '钱包无法提供当前区块参考信息。'
+        ),
+        { cause }
       );
     }
-  }, [requireBoundSession]);
+  }, [requireBoundSession, text]);
 
   const getFeeInputs = useCallback(async () => {
     const session = requireBoundSession();
@@ -522,17 +548,16 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         maxPriorityFeePerGas: parseHexQuantity(priorityResult, 'priority fee')
       };
     } catch (cause) {
-      if (
-        cause instanceof Error &&
-        cause.message.startsWith('The wallet returned')
-      ) {
-        throw cause;
-      }
-      throw new Error('The wallet could not provide current fee inputs.', {
-        cause
-      });
+      console.error(cause);
+      throw new Error(
+        text(
+          'The wallet could not provide current fee inputs.',
+          '钱包无法提供当前费用数据。'
+        ),
+        { cause }
+      );
     }
-  }, [requireBoundSession]);
+  }, [requireBoundSession, text]);
 
   const getBalance = useCallback(
     async (requestedAddress: `0x${string}`) => {
@@ -541,7 +566,12 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         !isAddress(requestedAddress) ||
         requestedAddress.toLowerCase() !== session.address.toLowerCase()
       ) {
-        throw new Error('The balance request is invalid for this wallet.');
+        throw new Error(
+          text(
+            'The balance request is invalid for this wallet.',
+            '此余额查询不适用于当前钱包。'
+          )
+        );
       }
       try {
         const result = await session.provider.request({
@@ -550,18 +580,17 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         });
         return parseHexQuantity(result, 'wallet balance');
       } catch (cause) {
-        if (
-          cause instanceof Error &&
-          cause.message.startsWith('The wallet returned')
-        ) {
-          throw cause;
-        }
-        throw new Error('The wallet could not provide its balance.', {
-          cause
-        });
+        console.error(cause);
+        throw new Error(
+          text(
+            'The wallet could not provide its balance.',
+            '钱包无法提供余额。'
+          ),
+          { cause }
+        );
       }
     },
-    [requireBoundSession]
+    [requireBoundSession, text]
   );
 
   const getTokenBalance = useCallback(
@@ -573,7 +602,10 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         requestedAddress.toLowerCase() !== session.address.toLowerCase()
       ) {
         throw new Error(
-          'The token balance request is invalid for this wallet.'
+          text(
+            'The token balance request is invalid for this wallet.',
+            '此代币余额查询不适用于当前钱包。'
+          )
         );
       }
       const data = encodeFunctionData({
@@ -588,24 +620,23 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         });
         return parseUint256Word(result, 'token balance');
       } catch (cause) {
-        if (
-          cause instanceof Error &&
-          cause.message.startsWith('The wallet returned')
-        ) {
-          throw cause;
-        }
-        throw new Error('The wallet could not provide its token balance.', {
-          cause
-        });
+        console.error(cause);
+        throw new Error(
+          text(
+            'The wallet could not provide its token balance.',
+            '钱包无法提供代币余额。'
+          ),
+          { cause }
+        );
       }
     },
-    [requireBoundSession]
+    [requireBoundSession, text]
   );
 
   const sendTransaction = useCallback(
     async (transaction: CanonicalWalletTransaction) => {
       const session = requireBoundSession();
-      validateTransaction(transaction, session.address);
+      validateTransaction(transaction, session.address, text);
       try {
         const result = await session.provider.request({
           method: 'eth_sendTransaction',
@@ -613,21 +644,22 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         });
         return parseHash(result, 'transaction hash');
       } catch (cause) {
-        if (
-          cause instanceof Error &&
-          cause.message.startsWith('The wallet returned')
-        ) {
-          throw cause;
-        }
+        console.error(cause);
         throw new Error(
           isUserRejectedRequest(cause)
-            ? 'Transaction submission was declined.'
-            : 'The wallet could not submit this transaction.',
+            ? text(
+                'Transaction submission was declined.',
+                '用户拒绝了交易提交。'
+              )
+            : text(
+                'The wallet could not submit this transaction.',
+                '钱包无法提交此交易。'
+              ),
           { cause }
         );
       }
     },
-    [requireBoundSession]
+    [requireBoundSession, text]
   );
 
   const value = useMemo<WalletContextValue>(

@@ -111,7 +111,7 @@ test('preserves the ZIP-native landing composition with truthful Track B copy', 
   await expect(
     page.getByRole('heading', {
       level: 1,
-      name: 'Stock Tokens. Existing DEX liquidity. Your wallet stays in control.'
+      name: 'On-chain Stock Tokens. Existing DEX liquidity. Your wallet stays in control.'
     })
   ).toBeVisible();
   await expect(
@@ -152,10 +152,10 @@ test('renders every frozen production route with source-labelled live directory 
 }) => {
   const routes = [
     ['/dashboard', 'Overview'],
-    ['/dashboard/records?state=active', 'Stock Tokens'],
+    ['/dashboard/records?status=active', 'Stock Tokens'],
     ['/dashboard/explorer?asset=asset%3Aa', 'Asset details'],
     ['/dashboard/verify', 'Portfolio'],
-    ['/dashboard/disputes', 'Trade'],
+    ['/dashboard/disputes', 'Stock Tokens'],
     ['/dashboard/audit', 'Receipts'],
     ['/dashboard/api', 'Network status'],
     ['/dashboard/settings', 'Settings']
@@ -171,16 +171,89 @@ test('renders every frozen production route with source-labelled live directory 
     );
   }
 
-  await page.goto('/dashboard/records?state=active');
+  await page.goto('/dashboard/records?status=active');
   await expect(page.getByText('Official Robinhood feed').first()).toBeVisible();
   await expect(page.getByText(/· chain 4663/).first()).toBeVisible();
   await expect(page.locator('body')).not.toContainText(/RHSYN|chain 46630/i);
-  await expect(page).toHaveURL(/state=active/);
+  await expect(page).toHaveURL(/status=active/);
 
   await page.goto('/dashboard/disputes');
   await expect(
-    page.getByRole('button', { name: 'No approved Uniswap pool' })
+    page.getByRole('button', { name: 'No approved liquidity pool' })
   ).toBeDisabled();
+});
+
+test('keeps every active route and primary control localized in Simplified Chinese', async ({
+  page
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium');
+
+  await page.goto('/');
+  await page
+    .getByRole('button', {
+      name: 'Switch site language to Simplified Chinese'
+    })
+    .first()
+    .click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+  await expect(
+    page.getByRole('heading', {
+      level: 1,
+      name: '链上股票代币。使用现有 DEX 流动性。控制权始终在您的钱包中。'
+    })
+  ).toBeVisible();
+
+  await page.getByRole('button', { name: '连接钱包' }).click();
+  const walletDialog = page.getByRole('dialog', { name: '连接钱包' });
+  await expect(walletDialog).toBeVisible();
+  await expect(
+    walletDialog.getByRole('button', { name: '关闭' })
+  ).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(
+    walletDialog.getByRole('button', { name: /Coinbase Wallet/ })
+  ).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(
+    walletDialog.getByRole('button', { name: '关闭' })
+  ).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(walletDialog).toBeHidden();
+
+  await page.setViewportSize({ width: 320, height: 844 });
+  const routes = [
+    ['/dashboard', '概览'],
+    ['/dashboard/records', '股票代币'],
+    ['/dashboard/explorer', '资产详情'],
+    ['/dashboard/verify', '投资组合'],
+    ['/dashboard/disputes', '股票代币'],
+    ['/dashboard/audit', '交易凭证'],
+    ['/dashboard/api', '网络状态'],
+    ['/dashboard/intelligence', 'DINO Intelligence'],
+    ['/dashboard/pools', '流动性池市场'],
+    ['/dashboard/settings', '设置']
+  ] as const;
+
+  for (const [path, heading] of routes) {
+    await page.goto(path);
+    await expect(
+      page.getByRole('heading', { level: 1, name: heading })
+    ).toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth
+        )
+      )
+      .toBeLessThanOrEqual(0);
+    await expect(
+      page.getByRole('button', { name: '将网站语言切换为英语' })
+    ).toBeVisible();
+  }
+
+  await page.goto('/missing-route');
+  await expect(page.getByText('抱歉，找不到该页面')).toBeVisible();
+  await expect(page.getByRole('link', { name: '返回首页' })).toBeVisible();
 });
 
 test('reflows at the complete responsive threshold matrix', async ({

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useI18n } from '../i18n';
 
 // Minimal EIP-1193 provider surface we rely on.
 type EthereumProvider = {
@@ -84,6 +85,7 @@ export interface WalletState {
 }
 
 export function useMetaMask() {
+  const { locale, text } = useI18n();
   const [state, setState] = useState<WalletState>(() => {
     const cached =
       typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null;
@@ -117,43 +119,55 @@ export function useMetaMask() {
     else localStorage.removeItem(STORAGE_KEY);
   };
 
-  const connect = useCallback(async (id: WalletId = 'metamask') => {
-    const provider = pickProvider(id);
-    if (!provider) {
-      setState((s) => ({
-        ...s,
-        error: 'Wallet not detected',
-        installed: injectedProviders().length > 0
-      }));
-      if (typeof window !== 'undefined')
-        window.open(WALLET_DOWNLOAD[id], '_blank', 'noopener,noreferrer');
-      return null;
-    }
-    setState((s) => ({ ...s, connecting: true, error: null }));
-    try {
-      const accounts = (await provider.request({
-        method: 'eth_requestAccounts'
-      })) as string[];
-      const chainId = (await provider.request({
-        method: 'eth_chainId'
-      })) as string;
-      const address = accounts?.[0] ?? null;
-      setState({
-        address,
-        chainId,
-        walletId: id,
-        connecting: false,
-        error: null,
-        installed: true
-      });
-      persist(address, chainId, id);
-      return address;
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to connect';
-      setState((s) => ({ ...s, connecting: false, error: message }));
-      return null;
-    }
-  }, []);
+  useEffect(() => {
+    setState((current) =>
+      current.error === null ? current : { ...current, error: null }
+    );
+  }, [locale]);
+
+  const connect = useCallback(
+    async (id: WalletId = 'metamask') => {
+      const provider = pickProvider(id);
+      if (!provider) {
+        setState((s) => ({
+          ...s,
+          error: text('Wallet not detected', '未检测到钱包'),
+          installed: injectedProviders().length > 0
+        }));
+        if (typeof window !== 'undefined')
+          window.open(WALLET_DOWNLOAD[id], '_blank', 'noopener,noreferrer');
+        return null;
+      }
+      setState((s) => ({ ...s, connecting: true, error: null }));
+      try {
+        const accounts = (await provider.request({
+          method: 'eth_requestAccounts'
+        })) as string[];
+        const chainId = (await provider.request({
+          method: 'eth_chainId'
+        })) as string;
+        const address = accounts?.[0] ?? null;
+        setState({
+          address,
+          chainId,
+          walletId: id,
+          connecting: false,
+          error: null,
+          installed: true
+        });
+        persist(address, chainId, id);
+        return address;
+      } catch {
+        setState((s) => ({
+          ...s,
+          connecting: false,
+          error: text('Failed to connect', '钱包连接失败')
+        }));
+        return null;
+      }
+    },
+    [text]
+  );
 
   const signMessage = useCallback(
     async (message: string) => {

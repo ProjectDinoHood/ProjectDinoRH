@@ -18,14 +18,25 @@ import {
   createIntelligenceClient,
   createRobinhoodStockTokenClient
 } from './api.js';
+import { enumLabel } from './display.js';
+import { useI18n } from './i18n';
 
 const stockTokenClient = createRobinhoodStockTokenClient();
 const intelligenceClient = createIntelligenceClient();
 
 const suggestedQuestions = [
-  'What changed recently for the underlying company?',
-  'What are the biggest risks and unknowns?',
-  'How is the token different from the underlying stock?'
+  {
+    en: 'What changed recently for the underlying company?',
+    zh: '最近标的公司发生了哪些变化？'
+  },
+  {
+    en: 'What are the biggest risks and unknowns?',
+    zh: '最大的风险和未知因素是什么？'
+  },
+  {
+    en: 'How is the token different from the underlying stock?',
+    zh: '该代币与标的股票有何不同？'
+  }
 ];
 
 const companyDomains: Readonly<Record<string, string>> = {
@@ -131,17 +142,30 @@ function shortContract(address: string): string {
   return `${address.slice(0, 8)}…${address.slice(-6)}`;
 }
 
-function safeMessage(error: unknown): string {
+function safeMessage(
+  error: unknown,
+  text: (english: string, simplifiedChinese: string) => string
+): string {
   if (error instanceof ApiClientError) {
     if (error.family === 'unavailable') {
-      return 'DINO Intelligence is not configured yet. Add the server API key and try again.';
+      return text(
+        'DINO Intelligence is not configured yet. Add the server API key and try again.',
+        'DINO Intelligence 尚未配置。请添加服务器 API 密钥后重试。'
+      );
     }
-    return error.message;
+    return text(
+      error.message,
+      'DINO Intelligence 请求无法完成，请检查输入后重试。'
+    );
   }
-  return 'DINO Intelligence could not complete this research. Try again shortly.';
+  return text(
+    'DINO Intelligence could not complete this research. Try again shortly.',
+    'DINO Intelligence 无法完成此次研究，请稍后重试。'
+  );
 }
 
 function TokenLogo({ asset }: { asset: RobinhoodStockToken }) {
+  const { text } = useI18n();
   const [failed, setFailed] = useState(false);
   const companyDomain = companyDomains[asset.symbol.toUpperCase()];
   const companyLogoUrl = companyDomain
@@ -157,7 +181,7 @@ function TokenLogo({ asset }: { asset: RobinhoodStockToken }) {
         </span>
       ) : (
         <img
-          alt={`${asset.symbol} logo`}
+          alt={text(`${asset.symbol} logo`, `${asset.symbol} 标志`)}
           className="h-7 w-7 object-contain"
           decoding="async"
           loading="lazy"
@@ -184,6 +208,7 @@ function TokenSelector({
   selectedId: string;
   onSelect: (assetId: string) => void;
 }) {
+  const { locale, text } = useI18n();
   const [query, setQuery] = useState('');
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase();
@@ -199,20 +224,20 @@ function TokenSelector({
     <section className="border border-[var(--dash-border)] bg-[var(--dash-panel)] p-4 sm:p-5 rounded-lg">
       <div className="mb-4">
         <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-[#ccff00]">
-          Official token directory
+          {text('Official token directory', '官方代币目录')}
         </p>
         <h2 className="mt-2 text-base font-semibold text-[var(--dash-text)]">
-          Select a tokenized stock
+          {text('Select a Stock Token', '选择股票代币')}
         </h2>
       </div>
       <label className="relative block">
-        <span className="sr-only">Search tokens</span>
+        <span className="sr-only">{text('Search tokens', '搜索代币')}</span>
         <Search className="absolute left-3 top-3 h-4 w-4 text-[var(--dash-t2)]" />
         <input
-          aria-label="Search tokens"
+          aria-label={text('Search tokens', '搜索代币')}
           className="h-10 w-full rounded-md border border-[var(--dash-border)] bg-[var(--dash-hover)] pl-10 pr-3 text-sm text-[var(--dash-text)] outline-none focus:border-[#ccff00]/60"
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search symbol or name"
+          placeholder={text('Search symbol or name', '搜索代码或名称')}
           type="search"
           value={query}
         />
@@ -222,7 +247,10 @@ function TokenSelector({
           const selected = asset.assetId === selectedId;
           return (
             <button
-              aria-label={`Select ${asset.symbol}`}
+              aria-label={text(
+                `Select ${asset.symbol}`,
+                `选择 ${asset.symbol}`
+              )}
               className={`w-full rounded-md border p-3 text-left transition ${
                 selected
                   ? 'border-[#ccff00]/65 bg-[#ccff00]/10'
@@ -240,7 +268,7 @@ function TokenSelector({
                       {asset.symbol}
                     </strong>
                     <span className="font-mono text-[10px] text-[var(--dash-t2)]">
-                      {asset.status}
+                      {enumLabel(asset.status, locale)}
                     </span>
                   </span>
                   <span className="mt-1 block truncate text-xs text-[var(--dash-t2)]">
@@ -260,6 +288,7 @@ function TokenSelector({
 }
 
 export function IntelligencePage() {
+  const { locale, text } = useI18n();
   const market = useQuery({
     queryKey: ['intelligence-stock-tokens'],
     queryFn: () => stockTokenClient.list({ limit: 100, status: 'active' })
@@ -275,6 +304,13 @@ export function IntelligencePage() {
     const firstAsset = market.data?.items[0];
     if (!selectedId && firstAsset) setSelectedId(firstAsset.assetId);
   }, [market.data, selectedId]);
+
+  useEffect(() => {
+    setQuestion('');
+    setMessages([]);
+    setResult(null);
+    setError(null);
+  }, [locale]);
 
   const selectedAsset = market.data?.items.find(
     (asset) => asset.assetId === selectedId
@@ -299,6 +335,7 @@ export function IntelligencePage() {
     try {
       const next = await intelligenceClient.analyze({
         assetId: selectedId,
+        locale,
         messages: conversation
       });
       setResult(next);
@@ -307,7 +344,7 @@ export function IntelligencePage() {
         { role: 'assistant', content: next.answer }
       ]);
     } catch (caught) {
-      setError(safeMessage(caught));
+      setError(safeMessage(caught, text));
     } finally {
       setSubmitting(false);
     }
@@ -317,7 +354,7 @@ export function IntelligencePage() {
     return (
       <div className="flex min-h-[360px] items-center justify-center text-sm text-[var(--dash-t2)]">
         <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />
-        Loading official token directory
+        {text('Loading official token directory', '正在加载官方代币目录')}
       </div>
     );
   }
@@ -325,21 +362,23 @@ export function IntelligencePage() {
   if (market.isError || !market.data) {
     return (
       <div className="border border-red-400/20 bg-red-950/20 p-5 text-sm text-red-200 rounded-lg">
-        The official token directory is unavailable. DINO Intelligence is paused
-        until its evidence source returns.
+        {text(
+          'The official token directory is unavailable. DINO Intelligence is paused until its evidence source returns.',
+          '官方代币目录暂不可用。证据数据源恢复前，DINO Intelligence 将暂停服务。'
+        )}
       </div>
     );
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[310px_minmax(0,1fr)]">
+    <div className="grid min-w-0 gap-4 lg:grid-cols-[310px_minmax(0,1fr)]">
       <TokenSelector
         assets={market.data.items}
         onSelect={selectAsset}
         selectedId={selectedId}
       />
 
-      <section className="flex min-h-[620px] flex-col overflow-hidden rounded-lg border border-[var(--dash-border)] bg-[var(--dash-panel)]">
+      <section className="flex min-h-[620px] min-w-0 flex-col overflow-hidden rounded-lg border border-[var(--dash-border)] bg-[var(--dash-panel)]">
         <div className="border-b border-[var(--dash-border)] p-5 sm:p-6">
           <div className="flex items-start gap-4">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[#ccff00]/35 bg-[#ccff00]/10 text-[#ccff00]">
@@ -347,14 +386,16 @@ export function IntelligencePage() {
             </div>
             <div>
               <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-[#ccff00]">
-                Evidence-backed research
+                {text('Evidence-backed research', '以证据为基础的研究')}
               </p>
               <h2 className="mt-1 text-xl font-semibold text-[var(--dash-text)]">
                 DINO Intelligence
               </h2>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--dash-t2)]">
-                Analyze the selected token and its underlying public company
-                with current, clickable sources.
+                {text(
+                  'Analyze the selected token and its underlying public company with current, clickable sources.',
+                  '使用最新且可点击访问的资料来源，分析所选代币及其对应的上市公司。'
+                )}
               </p>
             </div>
           </div>
@@ -362,7 +403,7 @@ export function IntelligencePage() {
             <div className="mt-5 grid gap-3 border-t border-[var(--dash-border)] pt-4 sm:grid-cols-3">
               <div>
                 <span className="block text-[10px] uppercase tracking-wider text-[var(--dash-t2)]">
-                  Selected
+                  {text('Selected', '已选择')}
                 </span>
                 <strong className="mt-1 block text-sm text-[var(--dash-text)]">
                   {selectedAsset.symbol}
@@ -370,7 +411,7 @@ export function IntelligencePage() {
               </div>
               <div>
                 <span className="block text-[10px] uppercase tracking-wider text-[var(--dash-t2)]">
-                  Contract
+                  {text('Contract', '合约')}
                 </span>
                 <span className="mt-1 block font-mono text-xs text-[var(--dash-text)]">
                   {shortContract(selectedAsset.contractAddress)}
@@ -378,11 +419,11 @@ export function IntelligencePage() {
               </div>
               <div>
                 <span className="block text-[10px] uppercase tracking-wider text-[var(--dash-t2)]">
-                  Evidence
+                  {text('Evidence', '证据')}
                 </span>
                 <span className="mt-1 flex items-center gap-1.5 text-xs text-[var(--dash-text)]">
                   <ShieldCheck className="h-3.5 w-3.5 text-[#ccff00]" />
-                  Robinhood official feed
+                  {text('Robinhood official feed', 'Robinhood 官方数据源')}
                 </span>
               </div>
             </div>
@@ -392,7 +433,10 @@ export function IntelligencePage() {
         <div className="flex-1 p-5 sm:p-6">
           {submitting ? (
             <div
-              aria-label="DINO Intelligence is thinking"
+              aria-label={text(
+                'DINO Intelligence is thinking',
+                'DINO Intelligence 正在分析'
+              )}
               className="flex h-full min-h-[250px] flex-col items-center justify-center text-center"
               role="status"
             >
@@ -401,10 +445,16 @@ export function IntelligencePage() {
                 className="h-9 w-9 animate-spin text-[#ccff00]"
               />
               <p className="mt-4 text-sm font-medium text-[var(--dash-text)]">
-                DINO Intelligence is thinking
+                {text(
+                  'DINO Intelligence is thinking',
+                  'DINO Intelligence 正在分析'
+                )}
               </p>
               <p className="mt-2 text-xs text-[var(--dash-t2)]">
-                Reviewing current company and token sources…
+                {text(
+                  'Reviewing current company and token sources…',
+                  '正在查阅最新的公司和代币资料…'
+                )}
               </p>
             </div>
           ) : result ? (
@@ -414,7 +464,7 @@ export function IntelligencePage() {
               </div>
               <div className="mt-7 border-t border-[var(--dash-border)] pt-5">
                 <h3 className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--dash-t2)]">
-                  Sources
+                  {text('Sources', '资料来源')}
                 </h3>
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
                   {result.citations.map((citation) => (
@@ -438,24 +488,27 @@ export function IntelligencePage() {
           ) : (
             <div className="flex h-full min-h-[250px] flex-col justify-center">
               <p className="text-sm font-medium text-[var(--dash-text)]">
-                Start with a research question
+                {text('Start with a research question', '从一个研究问题开始')}
               </p>
               <div className="mt-4 grid gap-2">
                 {suggestedQuestions.map((suggestion) => (
                   <button
                     className="rounded-md border border-[var(--dash-border)] bg-[var(--dash-hover)] px-4 py-3 text-left text-sm text-[var(--dash-t2)] transition hover:border-[#ccff00]/45 hover:text-[var(--dash-text)]"
-                    key={suggestion}
-                    onClick={() => setQuestion(suggestion)}
+                    key={suggestion.en}
+                    onClick={() =>
+                      setQuestion(text(suggestion.en, suggestion.zh))
+                    }
                     type="button"
                   >
-                    {suggestion}
+                    {text(suggestion.en, suggestion.zh)}
                   </button>
                 ))}
               </div>
               <p className="mt-5 text-xs leading-5 text-[var(--dash-t2)]">
-                DINO Intelligence separates observed facts, interpretation,
-                risks, and unknowns. It does not provide personalized trading
-                instructions.
+                {text(
+                  'DINO Intelligence separates observed facts, interpretation, risks, and unknowns. It does not provide personalized trading instructions.',
+                  'DINO Intelligence 会区分观测事实、分析判断、风险和未知因素，不提供个性化交易指令。'
+                )}
               </p>
             </div>
           )}
@@ -470,21 +523,29 @@ export function IntelligencePage() {
               {error}
             </p>
           ) : null}
-          <div className="flex items-end gap-2">
-            <label className="flex-1">
-              <span className="sr-only">Ask DINO Intelligence</span>
+          <div className="flex min-w-0 items-end gap-2">
+            <label className="min-w-0 flex-1">
+              <span className="sr-only">
+                {text('Ask DINO Intelligence', '向 DINO Intelligence 提问')}
+              </span>
               <textarea
-                aria-label="Ask DINO Intelligence"
+                aria-label={text(
+                  'Ask DINO Intelligence',
+                  '向 DINO Intelligence 提问'
+                )}
                 className="min-h-[84px] w-full resize-none rounded-md border border-[var(--dash-border)] bg-[var(--dash-hover)] px-4 py-3 text-sm leading-6 text-[var(--dash-text)] outline-none placeholder:text-[var(--dash-t2)] focus:border-[#ccff00]/60"
                 disabled={submitting}
                 maxLength={4000}
                 onChange={(event) => setQuestion(event.target.value)}
-                placeholder="Ask about fundamentals, recent developments, risks, or token structure…"
+                placeholder={text(
+                  'Ask about fundamentals, recent developments, risks, or token structure…',
+                  '询问基本面、近期动态、风险或代币结构…'
+                )}
                 value={question}
               />
             </label>
             <button
-              aria-label="Analyze token"
+              aria-label={text('Analyze token', '分析代币')}
               className="flex h-[84px] w-14 items-center justify-center rounded-md bg-[#ccff00] text-[#0a0a0a] transition hover:bg-[#d6ff33] disabled:cursor-not-allowed disabled:opacity-50"
               disabled={!selectedId || !question.trim() || submitting}
               type="submit"

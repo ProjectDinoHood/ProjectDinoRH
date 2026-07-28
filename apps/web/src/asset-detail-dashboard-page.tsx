@@ -22,7 +22,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ApiClientError } from './api.js';
 import type { DirectoryAssetObservation } from '@project-dino/contracts/directory';
 import { directoryClient } from './directory-runtime.js';
-import { formatDateTime, titleCase } from './display.js';
+import { enumLabel, formatDateTime, titleCase } from './display.js';
 import {
   getReadProvider,
   verifyContractCodeHash,
@@ -34,6 +34,7 @@ import {
 import { robinhoodStockTokenClient } from './robinhood-runtime.js';
 import { publicMonitoringClient } from './public-monitoring-runtime.js';
 import { uniswapAnalyticsClient } from './uniswap-analytics-runtime.js';
+import { useI18n, type Locale } from './i18n';
 
 const companyDomains: Readonly<Record<string, string>> = {
   AAPL: 'apple.com',
@@ -93,16 +94,49 @@ function shortHex(value: string) {
   return `${value.slice(0, 6)}…${value.slice(-4)}`;
 }
 
-function directoryReasonLabel(reason: string) {
+const simplifiedChineseDirectoryReasons: Readonly<Record<string, string>> = {
+  code_mismatch: '代码不匹配',
+  contract_mismatch: '合约不匹配',
+  exact_provider_agreement: '官方数据源与合约完全一致',
+  expired: '已过期',
+  identity_mismatch: '资产标识不匹配',
+  malformed_decimals: '精度位数格式错误',
+  metadata_mismatch: '元数据不匹配',
+  missing_provider_entry: '数据源中缺少条目',
+  noncanonical_reference: '非规范参考',
+  provider_unavailable: '提供商不可用',
+  proxy_ambiguous: '代理合约存在歧义',
+  reference_mismatch: '参考区块不匹配',
+  registry_replacement: '注册表条目已替换',
+  unsupported_contract: '不支持的合约',
+  unsupported_metadata: '不支持的元数据'
+};
+
+function directoryReasonLabel(reason: string, locale: Locale) {
+  if (locale === 'zh-CN') {
+    return simplifiedChineseDirectoryReasons[reason] ?? reason;
+  }
   return reason === 'exact_provider_agreement'
     ? 'Official feed + contract match'
     : titleCase(reason);
 }
 
-function relativeTime(iso: string, now: number) {
+function relativeTime(iso: string, now: number, locale: Locale) {
   const target = Date.parse(iso);
-  if (!Number.isFinite(target)) return 'Unknown';
+  if (!Number.isFinite(target)) return locale === 'zh-CN' ? '未知' : 'Unknown';
   const deltaSeconds = Math.round(Math.abs(now - target) / 1000);
+  if (locale === 'zh-CN') {
+    const suffix = target <= now ? '前' : '后';
+    if (deltaSeconds < 60) return `${deltaSeconds} 秒${suffix}`;
+    const minutes = Math.round(deltaSeconds / 60);
+    if (minutes < 60) return `${minutes} 分钟${suffix}`;
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    if (hours < 48) {
+      return `${hours} 小时${rest > 0 ? ` ${rest} 分钟` : ''}${suffix}`;
+    }
+    return `${Math.round(hours / 24)} 天${suffix}`;
+  }
   const suffix = target <= now ? ' ago' : '';
   const prefix = target > now ? 'in ' : '';
   if (deltaSeconds < 60) return `${prefix}${deltaSeconds} s${suffix}`;
@@ -162,6 +196,7 @@ export function AssetDetailDashboardPage() {
 }
 
 function AssetPicker() {
+  const { locale, text } = useI18n();
   const [query, setQuery] = useState('');
   const page = useQuery({
     queryKey: ['directory-picker'],
@@ -184,20 +219,30 @@ function AssetPicker() {
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
           <div className="min-w-0 flex-1">
             <div className="font-mono text-[10px] uppercase tracking-widest text-[var(--dash-t3)]">
-              Choose a Stock Token
+              {text('Choose a Stock Token', '选择股票代币')}
             </div>
             <p className="mb-0 mt-2 text-[12.5px] leading-5 text-[var(--dash-t2)]">
-              Open a dossier of contract evidence for any tokenized equity in
-              the approved public directory.
+              {text(
+                'Open a dossier of contract evidence for any Stock Token in the configured public directory.',
+                '查看已配置公开目录中任意股票代币的合约证据档案。'
+              )}
             </p>
           </div>
           <label className="flex h-10 items-center gap-2 rounded-md border border-[var(--dash-border)] bg-[var(--dash-hover)] px-3 lg:w-80">
             <Search className="h-4 w-4 text-[var(--dash-t3)]" />
-            <span className="sr-only">Search the approved directory</span>
+            <span className="sr-only">
+              {text(
+                'Search the approved directory',
+                '搜索允许列表中的公开目录'
+              )}
+            </span>
             <input
               className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--dash-text)] outline-none placeholder:text-[var(--dash-t3)]"
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search company, symbol, or contract…"
+              placeholder={text(
+                'Search company, symbol, or contract…',
+                '搜索公司、代码或合约地址…'
+              )}
               value={query}
             />
           </label>
@@ -205,23 +250,33 @@ function AssetPicker() {
       </Panel>
 
       {page.isPending ? (
-        <PageState>Loading the approved public directory…</PageState>
+        <PageState>
+          {text(
+            'Loading the approved public directory…',
+            '正在加载允许列表中的公开目录…'
+          )}
+        </PageState>
       ) : null}
       {page.isError ? (
         <PageState>
-          <p className="m-0">The public directory is unavailable.</p>
+          <p className="m-0">
+            {text('The public directory is unavailable.', '公共目录暂不可用。')}
+          </p>
           <button
             className="mt-4 inline-flex items-center gap-2 rounded-md border border-[var(--dash-border)] px-4 py-2 font-mono text-[10px] uppercase tracking-widest text-[var(--dash-t2)] transition-colors hover:bg-[var(--dash-hover)] hover:text-[var(--dash-text)]"
             onClick={() => void page.refetch()}
             type="button"
           >
-            <RotateCcw className="h-3.5 w-3.5" /> Retry
+            <RotateCcw className="h-3.5 w-3.5" /> {text('Retry', '重试')}
           </button>
         </PageState>
       ) : null}
       {page.data && items.length === 0 ? (
         <PageState>
-          No approved directory observation matches this search.
+          {text(
+            'No approved directory observation matches this search.',
+            '允许列表中的公开目录没有符合搜索条件的观测记录。'
+          )}
         </PageState>
       ) : null}
 
@@ -232,21 +287,24 @@ function AssetPicker() {
             key={item.assetId}
           >
             <Link
-              aria-label={`Open ${item.symbol} dossier`}
+              aria-label={text(
+                `Open ${item.symbol} dossier`,
+                `打开 ${item.symbol} 证据档案`
+              )}
               className="group block p-4"
               to={`/dashboard/explorer?asset=${encodeURIComponent(item.assetId)}`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="font-mono text-[10px] uppercase tracking-widest text-[var(--dash-t3)]">
-                    {item.symbol} · chain {String(item.chainId)}
+                    {item.symbol} · {text('chain', '链')} {String(item.chainId)}
                   </div>
                   <h2 className="mb-0 mt-2 truncate text-base font-semibold leading-tight text-[var(--dash-text)]">
                     {companyName(item.name)}
                   </h2>
                 </div>
                 <span className="rounded border border-[var(--dash-border)] bg-[var(--dash-hover)] px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-widest text-[var(--dash-t2)]">
-                  {item.state}
+                  {enumLabel(item.state, locale)}
                 </span>
               </div>
               <div className="mt-4 flex items-center justify-between gap-3">
@@ -254,7 +312,8 @@ function AssetPicker() {
                   {shortHex(item.contractAddress)}
                 </span>
                 <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-widest text-[var(--dash-t2)] transition-colors group-hover:text-[var(--dash-accent)]">
-                  Open dossier <ArrowUpRight className="h-3.5 w-3.5" />
+                  {text('Open dossier', '打开档案')}{' '}
+                  <ArrowUpRight className="h-3.5 w-3.5" />
                 </span>
               </div>
             </Link>
@@ -266,6 +325,7 @@ function AssetPicker() {
 }
 
 function AssetDossier({ assetId }: { assetId: string }) {
+  const { text } = useI18n();
   const asset = useQuery({
     queryKey: ['directory-asset', assetId],
     queryFn: () => directoryClient.detail(assetId),
@@ -288,7 +348,14 @@ function AssetDossier({ assetId }: { assetId: string }) {
     asset.error instanceof ApiClientError && asset.error.family === 'not_found';
 
   if (asset.isPending) {
-    return <PageState>Loading validated contract evidence…</PageState>;
+    return (
+      <PageState>
+        {text(
+          'Loading validated contract evidence…',
+          '正在加载经验证的合约证据…'
+        )}
+      </PageState>
+    );
   }
   if (directoryMissing && officialObservation) {
     return (
@@ -300,29 +367,50 @@ function AssetDossier({ assetId }: { assetId: string }) {
     );
   }
   if (directoryMissing && officialAsset.isPending) {
-    return <PageState>Loading official Stock Token details…</PageState>;
+    return (
+      <PageState>
+        {text(
+          'Loading official Stock Token details…',
+          '正在加载官方股票代币详情…'
+        )}
+      </PageState>
+    );
   }
   if (directoryMissing && officialAsset.data) {
     return (
       <PageState>
-        This Stock Token is not present in the official feed or the approved
-        directory.
+        {text(
+          'This Stock Token is not present in the official feed or the approved directory.',
+          '官方数据源和允许列表中的公开目录均未找到此股票代币。'
+        )}
       </PageState>
     );
   }
   if (directoryMissing) {
-    return <PageState>No approved directory observation was found.</PageState>;
+    return (
+      <PageState>
+        {text(
+          'No approved directory observation was found.',
+          '未找到允许列表中的公开目录观测记录。'
+        )}
+      </PageState>
+    );
   }
   if (!asset.data) {
     return (
       <PageState>
-        <p className="m-0">The public contract observation is unavailable.</p>
+        <p className="m-0">
+          {text(
+            'The public contract observation is unavailable.',
+            '公共合约观测记录暂不可用。'
+          )}
+        </p>
         <button
           className="mt-4 inline-flex items-center gap-2 rounded-md border border-[var(--dash-border)] px-4 py-2 font-mono text-[10px] uppercase tracking-widest text-[var(--dash-t2)] transition-colors hover:bg-[var(--dash-hover)] hover:text-[var(--dash-text)]"
           onClick={() => void asset.refetch()}
           type="button"
         >
-          <RotateCcw className="h-3.5 w-3.5" /> Retry
+          <RotateCcw className="h-3.5 w-3.5" /> {text('Retry', '重试')}
         </button>
       </PageState>
     );
@@ -353,6 +441,7 @@ function AssetDossierContent({
   observation: DirectoryAssetObservation;
   onRecheck: () => void;
 }) {
+  const { locale, text } = useI18n();
   const [verification, setVerification] = useState<VerificationMap>({});
   const [copied, setCopied] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -451,7 +540,8 @@ function AssetDossierContent({
         className="mb-5 inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-[var(--dash-t2)] transition-colors hover:text-[var(--dash-text)]"
         to="/dashboard/explorer"
       >
-        <ArrowLeft className="h-4 w-4" /> Stock Token dossiers
+        <ArrowLeft className="h-4 w-4" />{' '}
+        {text('Stock Token dossiers', '股票代币档案')}
       </Link>
 
       <div className="grid grid-cols-12 gap-4 lg:gap-5">
@@ -462,7 +552,10 @@ function AssetDossierContent({
                 <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[var(--dash-border)] bg-[var(--dash-hover)]">
                   {logoUrl ? (
                     <img
-                      alt={`${companyName(observation.name)} logo`}
+                      alt={text(
+                        `${companyName(observation.name)} logo`,
+                        `${companyName(observation.name)} 标志`
+                      )}
                       className="h-9 w-9 object-contain"
                       src={logoUrl}
                     />
@@ -477,18 +570,19 @@ function AssetDossierContent({
                     {companyName(observation.name)}
                   </h2>
                   <div className="mt-1 font-mono text-[10px] uppercase tracking-widest text-[var(--dash-t3)]">
-                    {observation.symbol} · tokenized equity · chain{' '}
-                    {String(observation.chainId)}
+                    {observation.symbol} · {text('Stock Token', '股票代币')} ·{' '}
+                    {text('chain', '链')} {String(observation.chainId)}
                   </div>
                 </div>
               </div>
               <span className="rounded border border-[var(--dash-border)] bg-[var(--dash-hover)] px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-widest text-[var(--dash-t2)]">
-                {observation.state} · {directoryReasonLabel(observation.reason)}
+                {enumLabel(observation.state, locale)} ·{' '}
+                {directoryReasonLabel(observation.reason, locale)}
               </span>
             </div>
             <div className="mt-5 flex flex-wrap items-center gap-3 rounded-md border border-[var(--dash-border-2)] bg-[var(--dash-hover)] px-4 py-3">
               <span className="font-mono text-[10px] uppercase tracking-widest text-[var(--dash-t3)]">
-                Contract
+                {text('Contract', '合约')}
               </span>
               <span className="min-w-0 break-all font-mono text-[11px] tabular-nums text-[var(--dash-text)]">
                 {observation.contractAddress}
@@ -503,7 +597,7 @@ function AssetDossierContent({
                 ) : (
                   <Copy className="h-3 w-3" />
                 )}
-                {copied ? 'Copied' : 'Copy'}
+                {copied ? text('Copied', '已复制') : text('Copy', '复制')}
               </button>
             </div>
           </Panel>
@@ -516,54 +610,71 @@ function AssetDossierContent({
                   onClick={() => void analytics.refetch()}
                   type="button"
                 >
-                  <RotateCcw className="h-3 w-3" /> Retry
+                  <RotateCcw className="h-3 w-3" /> {text('Retry', '重试')}
                 </button>
               ) : null
             }
-            eyebrow="Indexed market activity"
-            title="Approved Uniswap pool · 30 days"
+            eyebrow={text('Indexed market activity', '已索引的市场活动')}
+            title={text(
+              'Approved Uniswap pool · 30 days',
+              '已配置允许的 Uniswap 流动性池 · 30 天'
+            )}
           >
             {analytics.isPending ? (
               <p className="m-0 text-[12.5px] text-[var(--dash-t2)]">
-                Loading indexed pool history…
+                {text(
+                  'Loading indexed pool history…',
+                  '正在加载已索引的流动性池历史…'
+                )}
               </p>
             ) : null}
             {analytics.isError ? (
               <div className="text-[12.5px] leading-5 text-[var(--dash-t2)]">
-                Historical analytics are not available yet. This does not affect
-                live contract verification or transaction quoting.
+                {text(
+                  'Historical analytics are not available yet. This does not affect live contract verification or transaction quoting.',
+                  '历史分析数据暂不可用。这不会影响实时合约验证或交易报价。'
+                )}
               </div>
             ) : null}
             {analytics.data ? <PoolAnalytics data={analytics.data} /> : null}
           </Panel>
 
-          <Panel eyebrow="Eligibility ladder" title="Three separate gates">
+          <Panel
+            eyebrow={text('Eligibility ladder', '资格校验层级')}
+            title={text('Three separate gates', '三项独立校验')}
+          >
             <div className="grid gap-3 sm:grid-cols-3">
               <LadderStep
-                detail={directoryReasonLabel(observation.reason)}
-                label="1 · Directory evidence"
+                detail={directoryReasonLabel(observation.reason, locale)}
+                label={text('1 · Directory evidence', '1 · 目录证据')}
                 satisfied={observation.state === 'verified'}
-                value={titleCase(observation.state)}
+                value={enumLabel(observation.state, locale)}
               />
               <LadderStep
-                detail="Fail-closed default"
-                label="2 · Economic qualification"
+                detail={text('Fail-closed default', '默认拒绝')}
+                label={text('2 · Economic qualification', '2 · 资产交易条件')}
                 satisfied={observation.economicallyEligible}
                 value={
-                  observation.economicallyEligible ? 'Granted' : 'Not granted'
+                  observation.economicallyEligible
+                    ? text('Granted', '已通过')
+                    : text('Not granted', '未通过')
                 }
               />
               <LadderStep
-                detail="Decided per session in the trade flow"
-                label="3 · Your eligibility"
+                detail={text(
+                  'Decided per session in the trade flow',
+                  '在交易流程中按会话判断'
+                )}
+                label={text('3 · Your eligibility', '3 · 您的交易资格')}
                 satisfied={false}
-                value="Not determined here"
+                value={text('Not determined here', '此处不作判断')}
               />
             </div>
             <p className="mb-0 mt-4 text-[11.5px] leading-4 text-[var(--dash-t3)]">
-              Passing one gate never implies the next. A verified contract is
-              not automatically economically qualified, and neither state
-              establishes whether a connected user may transact.
+              {text(
+                'Passing one gate never implies the next. A verified contract is not automatically economically qualified, and neither state establishes whether a connected user may transact.',
+                '通过一项校验并不代表自动通过下一项。合约通过验证并不意味着资产自动具备交易条件；这两种状态也都不能证明已连接的用户可以交易。'
+              )}
             </p>
           </Panel>
 
@@ -575,21 +686,26 @@ function AssetDossierContent({
                 onClick={() => void runAllChecks()}
                 type="button"
               >
-                <ShieldCheck className="h-3.5 w-3.5" /> Verify all
+                <ShieldCheck className="h-3.5 w-3.5" />{' '}
+                {text('Verify all', '全部验证')}
               </button>
             }
-            eyebrow="Re-checkable claims"
-            title="Verify with your own wallet RPC"
+            eyebrow={text('Re-checkable claims', '可重新核验的声明')}
+            title={text(
+              'Verify with your own wallet RPC',
+              '使用您自己的钱包 RPC 进行验证'
+            )}
           >
             <p className="mt-0 text-[12.5px] leading-5 text-[var(--dash-t2)]">
-              Each check reads the chain through your injected wallet provider
-              and compares the result to the directory claim locally in this
-              browser. DINO&apos;s backend is not consulted.
+              {text(
+                "Each check reads the chain through your injected wallet provider and compares the result to the directory claim locally in this browser. DINO's backend is not consulted.",
+                '每项检查都会通过浏览器中注入的钱包提供商读取链上数据，并在本地与目录声明进行比对，不会查询 DINO 后端。'
+              )}
             </p>
             <div className="mt-4 grid gap-3">
               <EvidenceCheckRow
                 claimed={shortHex(observation.codeHash)}
-                label="Contract bytecode hash"
+                label={text('Contract bytecode hash', '合约字节码哈希')}
                 onVerify={() => void runCheck('codeHash')}
                 result={verification.codeHash}
                 walletInstalled={walletInstalled}
@@ -597,17 +713,17 @@ function AssetDossierContent({
               <EvidenceCheckRow
                 claimed={
                   observation.decimals === null
-                    ? 'Unsupported'
+                    ? text('Unsupported', '不支持')
                     : String(observation.decimals)
                 }
-                label="ERC-20 decimals"
+                label={text('ERC-20 decimals', 'ERC-20 精度位数')}
                 onVerify={() => void runCheck('decimals')}
                 result={verification.decimals}
                 walletInstalled={walletInstalled}
               />
               <EvidenceCheckRow
                 claimed={observation.symbol}
-                label="ERC-20 symbol"
+                label={text('ERC-20 symbol', 'ERC-20 代币符号')}
                 onVerify={() => void runCheck('symbol')}
                 result={verification.symbol}
                 walletInstalled={walletInstalled}
@@ -615,29 +731,42 @@ function AssetDossierContent({
             </div>
             {walletInstalled ? null : (
               <p className="mb-0 mt-4 text-[11.5px] leading-4 text-[var(--dash-t3)]">
-                No injected wallet was detected, so these claims cannot be
-                re-checked from this browser. Install an EVM wallet to run the
-                checks; no account connection or signature is requested.
+                {text(
+                  'No injected wallet was detected, so these claims cannot be re-checked from this browser. Install an EVM wallet to run the checks; no account connection or signature is requested.',
+                  '未检测到注入式钱包，因此无法在此浏览器中重新核验这些声明。安装 EVM 钱包后即可运行检查；无需连接账户或签名。'
+                )}
               </p>
             )}
           </Panel>
 
-          <Panel eyebrow="Attested evidence" title="Directory observation">
+          <Panel
+            eyebrow={text('Attested evidence', '经认证的证据')}
+            title={text('Directory observation', '目录观测记录')}
+          >
             <dl className="grid gap-3 sm:grid-cols-2">
-              <EvidenceField label="Asset ID" value={observation.assetId} />
               <EvidenceField
-                label="Reference block"
+                label={text('Asset ID', '资产 ID')}
+                value={observation.assetId}
+              />
+              <EvidenceField
+                label={text('Reference block', '参考区块')}
                 value={observation.referenceBlock}
               />
               <EvidenceField
-                label="Reference hash"
+                label={text('Reference hash', '参考哈希')}
                 value={observation.referenceHash}
               />
-              <EvidenceField label="Code hash" value={observation.codeHash} />
+              <EvidenceField
+                label={text('Code hash', '代码哈希')}
+                value={observation.codeHash}
+              />
             </dl>
             <div className="mt-5 rounded-md border border-[var(--dash-border-2)] bg-[var(--dash-hover)] p-4">
               <div className="font-mono text-[10px] uppercase tracking-widest text-[var(--dash-t3)]">
-                Approved source identifiers
+                {text(
+                  'Approved source identifiers',
+                  '允许列表中的数据源标识符'
+                )}
               </div>
               <ul className="mb-0 mt-3 grid list-none gap-2 p-0 font-mono text-[11px] text-[var(--dash-t2)]">
                 {observation.sourceIds.map((sourceId) => (
@@ -651,18 +780,24 @@ function AssetDossierContent({
         </div>
 
         <div className="col-span-12 grid content-start gap-4 lg:col-span-4 lg:gap-5">
-          <Panel eyebrow="Continuous verification" title="Live re-checks">
+          <Panel
+            eyebrow={text('Continuous verification', '持续验证')}
+            title={text('Live re-checks', '实时复核')}
+          >
             <div className="flex items-start gap-3">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-[var(--dash-border)] bg-[var(--dash-hover)]">
                 <Activity className="h-4 w-4 text-[var(--dash-accent)]" />
               </span>
               <div className="min-w-0">
                 <div className="font-mono text-[10px] uppercase tracking-widest text-[var(--dash-t3)]">
-                  Network observation
+                  {text('Network observation', '网络观测')}
                 </div>
                 {network.isPending ? (
                   <div className="mt-1 text-[12.5px] text-[var(--dash-t2)]">
-                    Checking independent providers…
+                    {text(
+                      'Checking independent providers…',
+                      '正在检查独立提供商…'
+                    )}
                   </div>
                 ) : null}
                 {network.isError ? (
@@ -670,7 +805,10 @@ function AssetDossierContent({
                     className="mt-1 text-[12.5px] text-amber-300"
                     role="alert"
                   >
-                    Unavailable — do not infer a clear state.
+                    {text(
+                      'Unavailable — do not infer a clear state.',
+                      '暂不可用——请勿据此推断状态正常。'
+                    )}
                   </div>
                 ) : null}
                 {network.data ? (
@@ -678,16 +816,25 @@ function AssetDossierContent({
                     <div className="mt-1 text-[12.5px] font-semibold text-[var(--dash-text)]">
                       {network.data.status === 'healthy' &&
                       network.data.providerAgreement === 'agreed'
-                        ? 'Independent RPC providers agree'
+                        ? text(
+                            'Independent RPC providers agree',
+                            '独立 RPC 提供商结果一致'
+                          )
                         : network.data.latestObservedBlock !== null
-                          ? 'Live RPC · no independent comparison'
-                          : `${titleCase(network.data.status)} · ${titleCase(network.data.providerAgreement)}`}
+                          ? text(
+                              'Live RPC · no independent comparison',
+                              '实时 RPC · 未进行独立交叉比对'
+                            )
+                          : `${enumLabel(network.data.status, locale)} · ${enumLabel(network.data.providerAgreement, locale)}`}
                     </div>
                     <div className="mt-1 font-mono text-[10px] tabular-nums text-[var(--dash-t3)]">
                       {network.data.latestObservedBlock === null
-                        ? 'No qualified block'
-                        : `Block ${String(network.data.latestObservedBlock)}`}{' '}
-                      · checked {relativeTime(network.data.checkedAt, now)}
+                        ? text('No qualified block', '没有符合条件的区块')
+                        : `${text('Block', '区块')} ${String(network.data.latestObservedBlock)}`}{' '}
+                      ·{' '}
+                      {locale === 'zh-CN'
+                        ? `${relativeTime(network.data.checkedAt, now, locale)}检查`
+                        : `checked ${relativeTime(network.data.checkedAt, now, locale)}`}
                     </div>
                   </>
                 ) : null}
@@ -702,11 +849,14 @@ function AssetDossierContent({
               </span>
               <div className="min-w-0 flex-1">
                 <div className="font-mono text-[10px] uppercase tracking-widest text-[var(--dash-t3)]">
-                  Current asset verification
+                  {text('Current asset verification', '当前资产验证')}
                 </div>
                 {currentCheckRunning ? (
                   <div className="mt-1 text-[12.5px] text-[var(--dash-t2)]">
-                    Re-checking official feed and contract…
+                    {text(
+                      'Re-checking official feed and contract…',
+                      '正在重新检查官方数据源和合约…'
+                    )}
                   </div>
                 ) : null}
                 {currentCheckFailed ? (
@@ -714,48 +864,60 @@ function AssetDossierContent({
                     className="mt-1 text-[12.5px] text-amber-300"
                     role="alert"
                   >
-                    Current verification failed — prior evidence may be stale.
+                    {text(
+                      'Current verification failed — prior evidence may be stale.',
+                      '当前验证失败——先前证据可能已过期。'
+                    )}
                   </div>
                 ) : null}
                 {!currentCheckRunning && !currentCheckFailed ? (
                   <div className="mt-1 text-[12.5px] text-[var(--dash-t2)]">
-                    Official feed, contract code, and token decimals match.
+                    {text(
+                      'Official feed, contract code, and token decimals match.',
+                      '官方数据源、合约代码和代币精度位数均匹配。'
+                    )}
                   </div>
                 ) : null}
                 <div className="mt-1 font-mono text-[10px] tabular-nums text-[var(--dash-t3)]">
-                  Block {observation.referenceBlock} · checked{' '}
-                  {relativeTime(observation.observedAt, now)}
+                  {text('Block', '区块')} {observation.referenceBlock} ·{' '}
+                  {locale === 'zh-CN'
+                    ? `${relativeTime(observation.observedAt, now, locale)}检查`
+                    : `checked ${relativeTime(observation.observedAt, now, locale)}`}
                 </div>
                 <button
                   className="mt-3 inline-flex items-center gap-2 rounded-md border border-[var(--dash-border)] px-3 py-1.5 font-mono text-[9px] uppercase tracking-widest text-[var(--dash-t2)] transition-colors hover:bg-[var(--dash-hover)] hover:text-[var(--dash-text)]"
                   onClick={onRecheck}
                   type="button"
                 >
-                  <RotateCcw className="h-3 w-3" /> Re-check now
+                  <RotateCcw className="h-3 w-3" />{' '}
+                  {text('Re-check now', '立即复核')}
                 </button>
               </div>
             </div>
 
             <p className="mb-0 mt-4 text-[10.5px] leading-4 text-[var(--dash-t3)]">
-              Re-checks every 30 seconds while this page is open. It validates
-              the official feed, expected contract code, token decimals, chain,
-              and current block. This is not a background notification service
-              or a legal-eligibility guarantee.
+              {text(
+                'Re-checks every 30 seconds while this page is open. It validates the official feed, expected contract code, token decimals, chain, and current block. This is not a background notification service or a legal-eligibility guarantee.',
+                '此页面打开期间每 30 秒复核一次，检查官方数据源、预期合约代码、代币精度位数、链和当前区块。这不是后台通知服务，也不构成法律或交易资格保证。'
+              )}
             </p>
           </Panel>
           <Panel>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="font-mono text-[10px] uppercase tracking-widest text-[var(--dash-t3)]">
-                  Evidence freshness
+                  {text('Evidence freshness', '证据时效')}
                 </div>
                 <div className="mt-2 font-mono text-lg font-semibold tabular-nums text-[var(--dash-text)]">
-                  {relativeTime(observation.observedAt, now)}
+                  {relativeTime(observation.observedAt, now, locale)}
                 </div>
                 <div className="mt-1 text-[11.5px] text-[var(--dash-t3)]">
                   {expired
-                    ? 'Expired — treat as stale'
-                    : `Expires ${relativeTime(observation.expiresAt, now)}`}
+                    ? text('Expired — treat as stale', '已过期——请视为陈旧证据')
+                    : text(
+                        `Expires ${relativeTime(observation.expiresAt, now, locale)}`,
+                        `将在 ${relativeTime(observation.expiresAt, now, locale)}过期`
+                      )}
                 </div>
               </div>
               <Clock3 className="h-5 w-5 shrink-0 text-[var(--dash-t3)]" />
@@ -763,40 +925,46 @@ function AssetDossierContent({
           </Panel>
           <SummaryCard
             Icon={Database}
-            label="Environment"
-            value={titleCase(observation.environment)}
+            label={text('Environment', '环境')}
+            value={enumLabel(observation.environment, locale)}
           />
           <SummaryCard
             Icon={Blocks}
-            label="Registry"
+            label={text('Registry', '注册表')}
             value={observation.registryId}
           />
           <SummaryCard
             Icon={ShieldAlert}
-            label="Observed at"
-            value={formatDateTime(observation.observedAt)}
+            label={text('Observed at', '观测时间')}
+            value={formatDateTime(observation.observedAt, locale)}
           />
-          <Panel eyebrow="Portable proof" title="Evidence bundle">
+          <Panel
+            eyebrow={text('Portable proof', '可移植证明')}
+            title={text('Evidence bundle', '证据包')}
+          >
             <p className="mt-0 text-[12.5px] leading-5 text-[var(--dash-t2)]">
-              Download the observation and your local verification results as
-              canonical JSON, re-checkable outside DINO entirely.
+              {text(
+                'Download the observation and your local verification results as canonical JSON, re-checkable outside DINO entirely.',
+                '将观测记录和本地验证结果下载为规范 JSON，可完全脱离 DINO 重新核验。'
+              )}
             </p>
             <button
               className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-md border border-[var(--dash-border)] px-4 py-2.5 font-mono text-[10px] uppercase tracking-widest text-[var(--dash-t2)] transition-colors hover:bg-[var(--dash-hover)] hover:text-[var(--dash-text)]"
               onClick={exportEvidenceBundle}
               type="button"
             >
-              <Download className="h-3.5 w-3.5" /> Export JSON
+              <Download className="h-3.5 w-3.5" />{' '}
+              {text('Export JSON', '导出 JSON')}
             </button>
           </Panel>
         </div>
       </div>
 
       <div className="mt-5 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-hover)] px-5 py-4 text-xs leading-5 text-[var(--dash-t2)]">
-        This page proves only what the approved directory observed, plus any
-        checks you re-ran through your own wallet RPC. A verified contract is
-        not automatically economically qualified, and neither state establishes
-        whether a connected user is eligible.
+        {text(
+          'This page proves only what the approved directory observed, plus any checks you re-ran through your own wallet RPC. A verified contract is not automatically economically qualified, and neither state establishes whether a connected user is eligible.',
+          '此页面仅证明允许列表中的公开目录所记录的观测内容，以及您通过自己的钱包 RPC 重新运行的检查结果。合约通过验证并不代表资产自动具备交易条件；这两种状态也都不能证明已连接的用户具备交易资格。'
+        )}
       </div>
     </>
   );
@@ -809,10 +977,14 @@ function numeric(value: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function compactDecimal(value: string, maximumFractionDigits = 4): string {
+function compactDecimal(
+  value: string,
+  locale: Locale,
+  maximumFractionDigits = 4
+): string {
   const parsed = Number(value);
   if (!Number.isFinite(parsed)) return value;
-  return new Intl.NumberFormat('en-US', {
+  return new Intl.NumberFormat(locale, {
     maximumFractionDigits,
     notation: Math.abs(parsed) >= 1_000_000 ? 'compact' : 'standard'
   }).format(parsed);
@@ -823,6 +995,7 @@ function PricePlot({
 }: {
   data: readonly PoolAnalyticsData['daily'][number][];
 }) {
+  const { date, locale, text } = useI18n();
   if (data.length < 2) return null;
   const width = 640;
   const height = 176;
@@ -857,15 +1030,18 @@ function PricePlot({
     new Set([0, Math.floor((data.length - 1) / 2), data.length - 1])
   );
   const dateLabel = (timestamp: number) =>
-    new Intl.DateTimeFormat('en-US', {
+    date(timestamp * 1000, {
       month: 'short',
       day: 'numeric',
       timeZone: 'UTC'
-    }).format(new Date(timestamp * 1000));
+    });
 
   return (
     <svg
-      aria-label="Indexed 30-day Stock Token price trend in USDG"
+      aria-label={text(
+        'Indexed 30-day Stock Token price trend in USDG',
+        '以 USDG 计价的 30 天股票代币索引价格走势'
+      )}
       className="mt-4 h-44 w-full overflow-visible"
       preserveAspectRatio="none"
       role="img"
@@ -878,7 +1054,10 @@ function PricePlot({
         x={inset.left}
         y="9"
       >
-        DAILY VWAP · USDG PER TOKEN
+        {text(
+          'DAILY VWAP · USDG PER TOKEN',
+          '每日成交量加权平均价 · 每枚代币的 USDG 价格'
+        )}
       </text>
       {yTicks.map((tick, index) => {
         const y = inset.top + (index / (yTicks.length - 1)) * plotHeight;
@@ -902,7 +1081,7 @@ function PricePlot({
               x={inset.left - 8}
               y={y}
             >
-              {compactDecimal(String(tick), 2)}
+              {compactDecimal(String(tick), locale, 2)}
             </text>
           </g>
         );
@@ -962,6 +1141,7 @@ function PricePlot({
 }
 
 function PoolAnalytics({ data }: { data: PoolAnalyticsData }) {
+  const { locale, number, text } = useI18n();
   const windowUsdGVolume = data.daily.reduce(
     (total, point) => total + numeric(point.usdGVolume),
     0
@@ -974,32 +1154,38 @@ function PoolAnalytics({ data }: { data: PoolAnalyticsData }) {
     <>
       <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <AnalyticsFact
-          label="Indexed pool price"
-          value={`${compactDecimal(data.current.stockTokenPriceUsdG)} USDG`}
+          label={text('Indexed pool price', '已索引的流动性池价格')}
+          value={`${compactDecimal(data.current.stockTokenPriceUsdG, locale)} USDG`}
         />
         <AnalyticsFact
-          label="30-day USDG volume"
-          value={compactDecimal(String(windowUsdGVolume), 2)}
+          label={text('30-day USDG volume', '30 天 USDG 成交量')}
+          value={compactDecimal(String(windowUsdGVolume), locale, 2)}
         />
         <AnalyticsFact
-          label="USDG currently locked"
-          value={compactDecimal(data.current.usdGLocked, 2)}
+          label={text('USDG currently locked', '当前锁定的 USDG')}
+          value={compactDecimal(data.current.usdGLocked, locale, 2)}
         />
         <AnalyticsFact
-          label="30-day pool swaps"
-          value={windowSwaps.toLocaleString('en-US')}
+          label={text('30-day pool swaps', '30 天流动性池兑换次数')}
+          value={number(windowSwaps)}
         />
       </dl>
       <PricePlot data={data.daily} />
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--dash-border-2)] pt-3 font-mono text-[9px] uppercase tracking-widest text-[var(--dash-t3)]">
         <span>
-          Indexed block {String(data.indexedBlock)} · fee tier{' '}
-          {(data.feeTier / 10_000).toFixed(2)}%
+          {text('Indexed block', '索引区块')} {String(data.indexedBlock)} ·{' '}
+          {text('fee tier', '费率档位')} {(data.feeTier / 10_000).toFixed(2)}%
         </span>
         <span>
           {data.source === 'dino_dual_rpc_index'
-            ? 'DINO dual-RPC index · historical only'
-            : 'Historical index · not an executable quote'}
+            ? text(
+                'DINO dual-RPC index · historical only',
+                'DINO 双 RPC 索引 · 仅供历史分析'
+              )
+            : text(
+                'Historical index · not an executable quote',
+                '历史索引 · 不是可执行报价'
+              )}
         </span>
       </div>
     </>
@@ -1032,56 +1218,78 @@ function OfficialAssetDetail({
   sourceUrl: string;
   token: OfficialAsset;
 }) {
+  const { locale, text } = useI18n();
   return (
     <>
       <Link
         className="mb-5 inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-[var(--dash-t2)] transition-colors hover:text-[var(--dash-text)]"
         to="/dashboard/explorer"
       >
-        <ArrowLeft className="h-4 w-4" /> Stock Token dossiers
+        <ArrowLeft className="h-4 w-4" />{' '}
+        {text('Stock Token dossiers', '股票代币档案')}
       </Link>
 
       <div className="grid grid-cols-12 gap-4 lg:gap-5">
         <div className="col-span-12 lg:col-span-8">
           <Panel
-            eyebrow={`${token.symbol} · chain ${String(token.chainId)}`}
+            eyebrow={`${token.symbol} · ${text('chain', '链')} ${String(token.chainId)}`}
             title={token.name}
           >
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded border border-[var(--dash-border)] bg-[var(--dash-hover)] px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-widest text-[var(--dash-t2)]">
-                {token.status}
+                {enumLabel(token.status, locale)}
               </span>
               <span className="font-mono text-[10px] uppercase tracking-widest text-[var(--dash-t3)]">
-                Official Robinhood feed · directory verification pending
+                {text(
+                  'Official Robinhood feed · directory verification pending',
+                  'Robinhood 官方数据源 · 等待目录验证'
+                )}
               </span>
             </div>
 
             <dl className="mt-6 grid gap-3 sm:grid-cols-2">
-              <EvidenceField label="Contract" value={token.contractAddress} />
-              <EvidenceField label="Asset ID" value={token.assetId} />
               <EvidenceField
-                label="Current multiplier"
+                label={text('Contract', '合约')}
+                value={token.contractAddress}
+              />
+              <EvidenceField
+                label={text('Asset ID', '资产 ID')}
+                value={token.assetId}
+              />
+              <EvidenceField
+                label={text('Current multiplier', '当前公司行动调整系数')}
                 value={token.currentMultiplier}
               />
               <EvidenceField
-                label="Pending multiplier"
-                value={token.pendingMultiplier ?? 'None reported'}
+                label={text('Pending multiplier', '待生效的公司行动调整系数')}
+                value={
+                  token.pendingMultiplier ?? text('None reported', '未报告')
+                }
               />
               <EvidenceField
-                label="Market session"
-                value={sessionStatus(token.tradingCapabilities?.market)}
+                label={text('Market session', '常规交易时段')}
+                value={sessionStatus(token.tradingCapabilities?.market, locale)}
               />
               <EvidenceField
-                label="Extended session"
-                value={sessionStatus(token.tradingCapabilities?.extended)}
+                label={text('Extended session', '盘前盘后时段')}
+                value={sessionStatus(
+                  token.tradingCapabilities?.extended,
+                  locale
+                )}
               />
               <EvidenceField
-                label="Overnight session"
-                value={sessionStatus(token.tradingCapabilities?.overnight)}
+                label={text('Overnight session', '夜盘时段')}
+                value={sessionStatus(
+                  token.tradingCapabilities?.overnight,
+                  locale
+                )}
               />
               <EvidenceField
-                label="Economic qualification"
-                value="Not established by feed listing"
+                label={text('Economic qualification', '资产交易条件')}
+                value={text(
+                  'Not established by feed listing',
+                  '仅凭数据源收录无法确认'
+                )}
               />
             </dl>
 
@@ -1092,7 +1300,10 @@ function OfficialAssetDetail({
                 rel="noreferrer"
                 target="_blank"
               >
-                Open official Robinhood feed{' '}
+                {text(
+                  'Open official Robinhood feed',
+                  '打开 Robinhood 官方数据源'
+                )}{' '}
                 <ArrowUpRight className="h-3.5 w-3.5" />
               </a>
             ) : null}
@@ -1100,30 +1311,38 @@ function OfficialAssetDetail({
         </div>
 
         <div className="col-span-12 grid gap-4 lg:col-span-4 lg:gap-5">
-          <SummaryCard Icon={Database} label="Source" value="Robinhood" />
+          <SummaryCard
+            Icon={Database}
+            label={text('Source', '数据源')}
+            value="Robinhood"
+          />
           <SummaryCard
             Icon={Blocks}
-            label="Chain"
+            label={text('Chain', '链')}
             value={String(token.chainId)}
           />
           <SummaryCard
             Icon={TrendingUp}
-            label="Feed status"
-            value={titleCase(token.status)}
+            label={text('Feed status', '数据源状态')}
+            value={enumLabel(token.status, locale)}
           />
           <SummaryCard
             Icon={Clock3}
-            label="Feed checked"
-            value={asOf ? formatDateTime(asOf) : 'Unavailable'}
+            label={text('Feed checked', '数据源检查时间')}
+            value={
+              asOf
+                ? formatDateTime(asOf, locale)
+                : text('Unavailable', '不可用')
+            }
           />
         </div>
       </div>
 
       <div className="mt-5 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-hover)] px-5 py-4 text-xs leading-5 text-[var(--dash-t2)]">
-        This token is listed in Robinhood’s official feed, but DINO has not
-        found an approved directory observation for it. Feed listing alone does
-        not prove the contract through independent providers, establish DEX
-        liquidity, or determine whether a connected user is eligible.
+        {text(
+          'This token is listed in Robinhood’s official feed, but DINO has not found an approved directory observation for it. Feed listing alone does not prove the contract through independent providers, establish DEX liquidity, or determine whether a connected user is eligible.',
+          '此代币已收录于 Robinhood 官方数据源，但 DINO 尚未在允许列表中的公开目录找到对应观测记录。仅凭数据源收录无法通过独立提供商验证合约、确认 DEX 流动性或判断已连接用户的交易资格。'
+        )}
       </div>
     </>
   );
@@ -1136,10 +1355,13 @@ function sessionStatus(
         fractional: 'tradable' | 'untradable';
       }>
     | null
-    | undefined
+    | undefined,
+  locale: Locale
 ) {
-  if (!session) return 'Not reported';
-  return `Whole: ${titleCase(session.whole)} · Fractional: ${titleCase(session.fractional)}`;
+  if (!session) return locale === 'zh-CN' ? '未报告' : 'Not reported';
+  return locale === 'zh-CN'
+    ? `整股：${enumLabel(session.whole, locale)} · 碎股：${enumLabel(session.fractional, locale)}`
+    : `Whole: ${enumLabel(session.whole, locale)} · Fractional: ${enumLabel(session.fractional, locale)}`;
 }
 
 function LadderStep({
@@ -1193,6 +1415,7 @@ function EvidenceCheckRow({
   result: EvidenceCheckResult | 'pending' | undefined;
   walletInstalled: boolean;
 }) {
+  const { text } = useI18n();
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-md border border-[var(--dash-border-2)] bg-[var(--dash-hover)] px-4 py-3">
       <div className="min-w-0 flex-1">
@@ -1210,7 +1433,9 @@ function EvidenceCheckRow({
         onClick={onVerify}
         type="button"
       >
-        {result === 'pending' ? 'Checking…' : 'Verify'}
+        {result === 'pending'
+          ? text('Checking…', '检查中…')
+          : text('Verify', '验证')}
       </button>
     </div>
   );
@@ -1221,11 +1446,12 @@ function CheckOutcome({
 }: {
   result: EvidenceCheckResult | 'pending' | undefined;
 }) {
+  const { text } = useI18n();
   if (result === undefined || result === 'pending') return null;
   if (result.status === 'match') {
     return (
       <span className="inline-flex items-center gap-1.5 rounded border border-[var(--dash-accent-border)] bg-[var(--dash-accent-bg)] px-2.5 py-1 font-mono text-[9px] font-semibold uppercase tracking-widest text-[var(--dash-accent)]">
-        <Check className="h-3 w-3" /> Match
+        <Check className="h-3 w-3" /> {text('Match', '匹配')}
       </span>
     );
   }
@@ -1233,29 +1459,33 @@ function CheckOutcome({
     return (
       <span
         className="inline-flex items-center gap-1.5 rounded border border-red-500/30 bg-red-500/15 px-2.5 py-1 font-mono text-[9px] font-semibold uppercase tracking-widest text-red-400"
-        title={`Your RPC returned ${result.actual}`}
+        title={text(
+          `Your RPC returned ${result.actual}`,
+          `您的 RPC 返回了 ${result.actual}`
+        )}
       >
-        <X className="h-3 w-3" /> Mismatch
+        <X className="h-3 w-3" /> {text('Mismatch', '不匹配')}
       </span>
     );
   }
   if (result.status === 'no_contract') {
     return (
       <span className="inline-flex items-center gap-1.5 rounded border border-red-500/30 bg-red-500/15 px-2.5 py-1 font-mono text-[9px] font-semibold uppercase tracking-widest text-red-400">
-        <X className="h-3 w-3" /> No contract code
+        <X className="h-3 w-3" /> {text('No contract code', '未找到合约代码')}
       </span>
     );
   }
   if (result.status === 'wrong_chain') {
     return (
       <span className="inline-flex items-center rounded border border-[var(--dash-border)] bg-[var(--dash-hover)] px-2.5 py-1 font-mono text-[9px] uppercase tracking-widest text-[var(--dash-t2)]">
-        Wallet on chain {String(result.walletChainId)}
+        {text('Wallet on chain', '钱包当前位于链')}{' '}
+        {String(result.walletChainId)}
       </span>
     );
   }
   return (
     <span className="inline-flex items-center rounded border border-[var(--dash-border)] bg-[var(--dash-hover)] px-2.5 py-1 font-mono text-[9px] uppercase tracking-widest text-[var(--dash-t2)]">
-      Unavailable
+      {text('Unavailable', '不可用')}
     </span>
   );
 }

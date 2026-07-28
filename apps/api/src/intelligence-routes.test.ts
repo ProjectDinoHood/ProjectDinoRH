@@ -73,8 +73,42 @@ describe('DINO Intelligence route', () => {
     expect(analyze).toHaveBeenCalledOnce();
     expect(analyze.mock.calls[0]?.[0]).toMatchObject({
       asset: { assetId, symbol: 'AAPL' },
+      locale: 'en',
       messages: [{ role: 'user', content: 'What are the main risks?' }]
     });
+  });
+
+  it('passes the requested Chinese locale to the research provider', async () => {
+    const analyze = vi.fn<IntelligencePort['analyze']>(() =>
+      Promise.resolve({
+        answer: '已观察到的事实\n该代币与标的股票并不相同。',
+        citations: []
+      })
+    );
+    const app = buildApp({
+      clock: () => new Date('2026-07-27T12:00:00.000Z'),
+      robinhoodStockTokens: { list: () => Promise.resolve([asset]) },
+      intelligence: { analyze }
+    });
+    apps.push(app);
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/intelligence/analyze',
+      payload: {
+        assetId,
+        locale: 'zh-CN',
+        messages: [{ role: 'user', content: '主要风险有哪些？' }]
+      }
+    });
+
+    expect(response.statusCode).toBe(200);
+    const body = intelligenceResponseSchema.parse(response.json());
+    expect(analyze).toHaveBeenCalledWith(
+      expect.objectContaining({ locale: 'zh-CN' })
+    );
+    expect(body.citations[0]?.title).toBe('Robinhood 官方股票代币数据源');
+    expect(body.disclaimer).toBe('仅供研究参考，不构成投资建议。');
   });
 
   it('fails closed without configuration or official asset evidence', async () => {

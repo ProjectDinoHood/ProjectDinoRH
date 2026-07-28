@@ -6,9 +6,10 @@ import type {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WalletProvider } from './wallet-context.js';
 import { TradePage } from './trade-page.js';
+import { I18nProvider } from './i18n.js';
 
 const catalog: AssetsResponse = {
   data: [],
@@ -74,7 +75,8 @@ const market: RobinhoodStockTokenPage = {
   schemaVersion: '1.0.0'
 };
 
-function renderPage() {
+function renderPage(locale: 'en' | 'zh-CN' = 'en') {
+  localStorage.setItem('projectdino:locale', locale);
   const fetchMock = vi.fn<typeof fetch>().mockImplementation((input) => {
     const url =
       typeof input === 'string'
@@ -102,21 +104,59 @@ function renderPage() {
   render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
-        <WalletProvider>
-          <TradePage />
-        </WalletProvider>
+        <I18nProvider>
+          <WalletProvider>
+            <TradePage />
+          </WalletProvider>
+        </I18nProvider>
       </MemoryRouter>
     </QueryClientProvider>
   );
   return fetchMock;
 }
 
+let storage: Record<string, string>;
+
+beforeEach(() => {
+  storage = {};
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage[key] ?? null,
+    removeItem: (key: string) => {
+      delete storage[key];
+    },
+    setItem: (key: string, value: string) => {
+      storage[key] = value;
+    }
+  });
+});
+
 afterEach(() => {
   cleanup();
+  localStorage.removeItem('projectdino:locale');
   vi.unstubAllGlobals();
 });
 
 describe('trade page', () => {
+  it('renders the complete market launcher in Simplified Chinese', async () => {
+    renderPage('zh-CN');
+
+    expect(
+      await screen.findByRole('heading', { name: '股票代币市场' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('searchbox', { name: '搜索股票代币' })
+    ).toHaveAttribute('placeholder', '搜索公司、代码或合约地址');
+    expect(
+      await screen.findByRole('heading', { name: '购买 AAPL' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: '权限控制型流动性池' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByText('常规交易时段 · 盘前盘后时段 · 夜盘时段')
+    ).toHaveLength(2);
+  });
+
   it('renders a compact guided trade launcher beside the token market', async () => {
     renderPage();
 
