@@ -9,6 +9,7 @@ const list = vi.fn<(...input: unknown[]) => Promise<unknown>>();
 const detail = vi.fn<(...input: unknown[]) => Promise<unknown>>();
 const officialList = vi.fn<(...input: unknown[]) => Promise<unknown>>();
 const networkStatus = vi.fn<(...input: unknown[]) => Promise<unknown>>();
+const analyticsGet = vi.fn<(...input: unknown[]) => Promise<unknown>>();
 
 vi.mock('./directory-runtime.js', () => ({
   directoryClient: {
@@ -26,6 +27,12 @@ vi.mock('./robinhood-runtime.js', () => ({
 vi.mock('./public-monitoring-runtime.js', () => ({
   publicMonitoringClient: {
     networkStatus: (...input: unknown[]) => networkStatus(...input)
+  }
+}));
+
+vi.mock('./uniswap-analytics-runtime.js', () => ({
+  uniswapAnalyticsClient: {
+    get: (...input: unknown[]) => analyticsGet(...input)
   }
 }));
 
@@ -99,6 +106,46 @@ beforeEach(() => {
     accessEnabled: false,
     checkedAt: '2026-07-24T10:00:00.000Z'
   });
+  analyticsGet.mockResolvedValue({
+    assetId: observation.assetId,
+    chainId: 4663,
+    symbol: 'AAPL',
+    poolAddress: `0x${'3'.repeat(40)}`,
+    stockTokenAddress: observation.contractAddress,
+    usdGAddress: `0x${'4'.repeat(40)}`,
+    feeTier: 10_000,
+    indexedBlock: 18_402_110,
+    indexedBlockHash: `0x${'5'.repeat(64)}`,
+    current: {
+      stockTokenPriceUsdG: '210.25',
+      activeLiquidityRaw: '1234',
+      stockTokenLocked: '10',
+      usdGLocked: '2102.5',
+      cumulativeStockTokenVolume: '100',
+      cumulativeUsdGVolume: '21025',
+      transactionCount: 42
+    },
+    daily: [
+      {
+        periodStartUnix: 1_785_110_400,
+        stockTokenPriceUsdG: '209',
+        stockTokenVolume: '2',
+        usdGVolume: '418',
+        swapCount: 2
+      },
+      {
+        periodStartUnix: 1_785_196_800,
+        stockTokenPriceUsdG: '210.25',
+        stockTokenVolume: '3',
+        usdGVolume: '630.75',
+        swapCount: 3
+      }
+    ],
+    asOf: '2026-07-24T10:00:00.000Z',
+    source: 'dino_dual_rpc_index',
+    hasIndexingErrors: false,
+    schemaVersion: '1.0.0'
+  });
 });
 
 afterEach(() => {
@@ -107,6 +154,7 @@ afterEach(() => {
   detail.mockReset();
   officialList.mockReset();
   networkStatus.mockReset();
+  analyticsGet.mockReset();
   delete (window as { ethereum?: unknown }).ethereum;
 });
 
@@ -142,6 +190,12 @@ describe('asset dossier page', () => {
     expect(screen.getByText('Not determined here')).toBeInTheDocument();
     expect(screen.getByText('source-alpha')).toBeInTheDocument();
     expect(screen.getByText('Live re-checks')).toBeInTheDocument();
+    expect(await screen.findByText('Indexed pool price')).toBeInTheDocument();
+    expect(screen.getByText('210.25 USDG')).toBeInTheDocument();
+    expect(screen.getByText('DAILY VWAP · USDG PER TOKEN')).toBeInTheDocument();
+    expect(
+      screen.getByText('DINO dual-RPC index · historical only')
+    ).toBeInTheDocument();
     expect(
       await screen.findByText('Independent RPC providers agree')
     ).toBeInTheDocument();

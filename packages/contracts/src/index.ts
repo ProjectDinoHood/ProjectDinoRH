@@ -10,6 +10,7 @@ export * from './retail-economic-authorization.js';
 export * from './retail-eligibility.js';
 export * from './venue-quotes.js';
 export * from './swap-transactions.js';
+export * from './uniswap-permissions.js';
 export * from './directory.js';
 export * from './gate-a-release.js';
 export * from './history.js';
@@ -28,6 +29,7 @@ export * from './public-verification.js';
 export * from './public-verification-history.js';
 export * from './receipts.js';
 export * from './robinhood-stock-tokens.js';
+export * from './uniswap-analytics.js';
 export {
   canContinueTrackBPlan,
   createTrackBRouterSchemas,

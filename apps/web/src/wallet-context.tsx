@@ -56,6 +56,7 @@ type WalletContextValue = {
   error: string | null;
   connect: () => Promise<void>;
   disconnect: () => void;
+  switchChain: (chainId: number) => Promise<void>;
   estimateGas: (transaction: CanonicalWalletTransaction) => Promise<string>;
   getBlockReference: () => Promise<WalletBlockReference>;
   getFeeInputs: () => Promise<WalletFeeInputs>;
@@ -411,6 +412,39 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     return { address, provider };
   }, [address, chainId]);
 
+  const switchChain = useCallback(
+    async (requestedChainId: number) => {
+      const session = requireBoundSession();
+      if (!Number.isSafeInteger(requestedChainId) || requestedChainId <= 0) {
+        throw new Error('The requested wallet network is invalid.');
+      }
+      try {
+        await session.provider.request({
+          method: 'wallet_switchEthereumChain',
+          params: [{ chainId: `0x${requestedChainId.toString(16)}` }]
+        });
+        const chainResult = await session.provider.request({
+          method: 'eth_chainId'
+        });
+        if (
+          mountedRef.current &&
+          bindingRef.current?.provider === session.provider &&
+          !locallyDisconnectedRef.current
+        ) {
+          setChainId(parseChainId(chainResult));
+        }
+      } catch (cause) {
+        throw new Error(
+          isUserRejectedRequest(cause)
+            ? 'Network switch was declined.'
+            : 'The wallet could not switch networks.',
+          { cause }
+        );
+      }
+    },
+    [requireBoundSession]
+  );
+
   const estimateGas = useCallback(
     async (transaction: CanonicalWalletTransaction) => {
       const session = requireBoundSession();
@@ -605,6 +639,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       error,
       connect,
       disconnect,
+      switchChain,
       estimateGas,
       getBlockReference,
       getFeeInputs,
@@ -620,6 +655,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       error,
       connect,
       disconnect,
+      switchChain,
       estimateGas,
       getBlockReference,
       getFeeInputs,

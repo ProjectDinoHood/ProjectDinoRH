@@ -33,6 +33,7 @@ import {
 } from './evidence-verification.js';
 import { robinhoodStockTokenClient } from './robinhood-runtime.js';
 import { publicMonitoringClient } from './public-monitoring-runtime.js';
+import { uniswapAnalyticsClient } from './uniswap-analytics-runtime.js';
 
 const companyDomains: Readonly<Record<string, string>> = {
   AAPL: 'apple.com',
@@ -361,6 +362,11 @@ function AssetDossierContent({
     refetchInterval: 30_000,
     retry: false
   });
+  const analytics = useQuery({
+    queryKey: ['uniswap-analytics', observation.assetId, 30],
+    queryFn: () => uniswapAnalyticsClient.get(observation.assetId, 30),
+    retry: false
+  });
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
@@ -500,6 +506,35 @@ function AssetDossierContent({
                 {copied ? 'Copied' : 'Copy'}
               </button>
             </div>
+          </Panel>
+
+          <Panel
+            action={
+              analytics.isError ? (
+                <button
+                  className="inline-flex items-center gap-2 rounded-md border border-[var(--dash-border)] px-3 py-1.5 font-mono text-[9px] uppercase tracking-widest text-[var(--dash-t2)] transition-colors hover:bg-[var(--dash-hover)] hover:text-[var(--dash-text)]"
+                  onClick={() => void analytics.refetch()}
+                  type="button"
+                >
+                  <RotateCcw className="h-3 w-3" /> Retry
+                </button>
+              ) : null
+            }
+            eyebrow="Indexed market activity"
+            title="Approved Uniswap pool · 30 days"
+          >
+            {analytics.isPending ? (
+              <p className="m-0 text-[12.5px] text-[var(--dash-t2)]">
+                Loading indexed pool history…
+              </p>
+            ) : null}
+            {analytics.isError ? (
+              <div className="text-[12.5px] leading-5 text-[var(--dash-t2)]">
+                Historical analytics are not available yet. This does not affect
+                live contract verification or transaction quoting.
+              </div>
+            ) : null}
+            {analytics.data ? <PoolAnalytics data={analytics.data} /> : null}
           </Panel>
 
           <Panel eyebrow="Eligibility ladder" title="Three separate gates">
@@ -764,6 +799,223 @@ function AssetDossierContent({
         whether a connected user is eligible.
       </div>
     </>
+  );
+}
+
+type PoolAnalyticsData = Awaited<ReturnType<typeof uniswapAnalyticsClient.get>>;
+
+function numeric(value: string): number {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function compactDecimal(value: string, maximumFractionDigits = 4): string {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return value;
+  return new Intl.NumberFormat('en-US', {
+    maximumFractionDigits,
+    notation: Math.abs(parsed) >= 1_000_000 ? 'compact' : 'standard'
+  }).format(parsed);
+}
+
+function PricePlot({
+  data
+}: {
+  data: readonly PoolAnalyticsData['daily'][number][];
+}) {
+  if (data.length < 2) return null;
+  const width = 640;
+  const height = 176;
+  const inset = { top: 16, right: 16, bottom: 34, left: 58 };
+  const plotWidth = width - inset.left - inset.right;
+  const plotHeight = height - inset.top - inset.bottom;
+  const values = data.map((point) => numeric(point.stockTokenPriceUsdG));
+  const minimum = Math.min(...values);
+  const maximum = Math.max(...values);
+  const rawRange = maximum - minimum;
+  const padding =
+    rawRange === 0 ? Math.max(maximum * 0.01, 0.01) : rawRange * 0.08;
+  const floor = Math.max(0, minimum - padding);
+  const ceiling = maximum + padding;
+  const range = ceiling - floor || 1;
+  const firstTimestamp = data[0].periodStartUnix;
+  const lastPoint = data.at(-1);
+  if (!lastPoint) return null;
+  const lastTimestamp = lastPoint.periodStartUnix;
+  const timeRange = lastTimestamp - firstTimestamp || 1;
+  const xForTimestamp = (timestamp: number) =>
+    inset.left + ((timestamp - firstTimestamp) / timeRange) * plotWidth;
+  const points = values
+    .map((value, index) => {
+      const x = xForTimestamp(data[index].periodStartUnix);
+      const y = inset.top + plotHeight - ((value - floor) / range) * plotHeight;
+      return `${x.toFixed(2)},${y.toFixed(2)}`;
+    })
+    .join(' ');
+  const yTicks = [ceiling, floor + range / 2, floor];
+  const xTickIndexes = Array.from(
+    new Set([0, Math.floor((data.length - 1) / 2), data.length - 1])
+  );
+  const dateLabel = (timestamp: number) =>
+    new Intl.DateTimeFormat('en-US', {
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC'
+    }).format(new Date(timestamp * 1000));
+
+  return (
+    <svg
+      aria-label="Indexed 30-day Stock Token price trend in USDG"
+      className="mt-4 h-44 w-full overflow-visible"
+      preserveAspectRatio="none"
+      role="img"
+      viewBox={`0 0 ${String(width)} ${String(height)}`}
+    >
+      <text
+        fill="var(--dash-t3)"
+        fontFamily="monospace"
+        fontSize="9"
+        x={inset.left}
+        y="9"
+      >
+        DAILY VWAP · USDG PER TOKEN
+      </text>
+      {yTicks.map((tick, index) => {
+        const y = inset.top + (index / (yTicks.length - 1)) * plotHeight;
+        return (
+          <g key={tick}>
+            <line
+              stroke="var(--dash-border-2)"
+              strokeDasharray="3 5"
+              vectorEffect="non-scaling-stroke"
+              x1={inset.left}
+              x2={width - inset.right}
+              y1={y}
+              y2={y}
+            />
+            <text
+              dominantBaseline="middle"
+              fill="var(--dash-t3)"
+              fontFamily="monospace"
+              fontSize="9"
+              textAnchor="end"
+              x={inset.left - 8}
+              y={y}
+            >
+              {compactDecimal(String(tick), 2)}
+            </text>
+          </g>
+        );
+      })}
+      <polyline
+        fill="none"
+        points={points}
+        stroke="var(--dash-accent)"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.4"
+        vectorEffect="non-scaling-stroke"
+      />
+      {data.map((point, index) => {
+        const value = values[index];
+        const x = xForTimestamp(point.periodStartUnix);
+        const y =
+          inset.top + plotHeight - ((value - floor) / range) * plotHeight;
+        return (
+          <circle
+            cx={x}
+            cy={y}
+            fill="var(--dash-panel)"
+            key={point.periodStartUnix}
+            r="2.4"
+            stroke="var(--dash-accent)"
+            strokeWidth="1.2"
+            vectorEffect="non-scaling-stroke"
+          />
+        );
+      })}
+      {xTickIndexes.map((index) => {
+        const point = data[index];
+        const x = xForTimestamp(point.periodStartUnix);
+        return (
+          <text
+            fill="var(--dash-t3)"
+            fontFamily="monospace"
+            fontSize="9"
+            key={point.periodStartUnix}
+            textAnchor={
+              index === 0
+                ? 'start'
+                : index === data.length - 1
+                  ? 'end'
+                  : 'middle'
+            }
+            x={x}
+            y={height - 10}
+          >
+            {dateLabel(point.periodStartUnix)}
+          </text>
+        );
+      })}
+    </svg>
+  );
+}
+
+function PoolAnalytics({ data }: { data: PoolAnalyticsData }) {
+  const windowUsdGVolume = data.daily.reduce(
+    (total, point) => total + numeric(point.usdGVolume),
+    0
+  );
+  const windowSwaps = data.daily.reduce(
+    (total, point) => total + point.swapCount,
+    0
+  );
+  return (
+    <>
+      <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <AnalyticsFact
+          label="Indexed pool price"
+          value={`${compactDecimal(data.current.stockTokenPriceUsdG)} USDG`}
+        />
+        <AnalyticsFact
+          label="30-day USDG volume"
+          value={compactDecimal(String(windowUsdGVolume), 2)}
+        />
+        <AnalyticsFact
+          label="USDG currently locked"
+          value={compactDecimal(data.current.usdGLocked, 2)}
+        />
+        <AnalyticsFact
+          label="30-day pool swaps"
+          value={windowSwaps.toLocaleString('en-US')}
+        />
+      </dl>
+      <PricePlot data={data.daily} />
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--dash-border-2)] pt-3 font-mono text-[9px] uppercase tracking-widest text-[var(--dash-t3)]">
+        <span>
+          Indexed block {String(data.indexedBlock)} · fee tier{' '}
+          {(data.feeTier / 10_000).toFixed(2)}%
+        </span>
+        <span>
+          {data.source === 'dino_dual_rpc_index'
+            ? 'DINO dual-RPC index · historical only'
+            : 'Historical index · not an executable quote'}
+        </span>
+      </div>
+    </>
+  );
+}
+
+function AnalyticsFact({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-md border border-[var(--dash-border-2)] bg-[var(--dash-hover)] p-3">
+      <dt className="font-mono text-[9px] uppercase tracking-widest text-[var(--dash-t3)]">
+        {label}
+      </dt>
+      <dd className="mb-0 ml-0 mt-2 font-mono text-[13px] font-semibold tabular-nums text-[var(--dash-text)]">
+        {value}
+      </dd>
+    </div>
   );
 }
 

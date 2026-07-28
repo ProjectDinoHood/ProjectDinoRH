@@ -41,6 +41,12 @@ import {
   registerIntelligenceRoutes,
   type IntelligencePort
 } from './intelligence-routes.js';
+import { registerUniswapAnalyticsRoutes } from './uniswap-analytics-routes.js';
+import type { UniswapAnalyticsPort } from './uniswap-analytics.js';
+import {
+  registerUniswapPermissionRoutes,
+  type UniswapPermissionPort
+} from './uniswap-permission-routes.js';
 
 type OperationsSecurityRouteOptions = Parameters<
   typeof registerOperationsSecurityRoutes
@@ -50,6 +56,7 @@ export interface AppOptions {
   clock?: () => Date;
   economic?: EconomicRouteOptions;
   intelligence?: IntelligencePort;
+  uniswapPermissions?: UniswapPermissionPort;
   logger?: FastifyServerOptions['logger'];
   operationsSecurity?: Omit<
     OperationsSecurityRouteOptions,
@@ -63,6 +70,7 @@ export interface AppOptions {
   publicState?: PublicStatePort;
   receiptObservation?: ReceiptObservationPort;
   robinhoodStockTokens?: RobinhoodStockTokenCatalogPort;
+  uniswapAnalytics?: UniswapAnalyticsPort;
   walletObservation?: WalletObservationPort;
 }
 
@@ -139,6 +147,16 @@ export function buildApp(options: AppOptions = {}) {
     ...(options.intelligence ? { intelligence: options.intelligence } : {}),
     ...(options.robinhoodStockTokens
       ? { stockTokens: options.robinhoodStockTokens }
+      : {})
+  });
+  registerUniswapAnalyticsRoutes(app, {
+    clock,
+    ...(options.uniswapAnalytics ? { analytics: options.uniswapAnalytics } : {})
+  });
+  registerUniswapPermissionRoutes(app, {
+    limiter,
+    ...(options.uniswapPermissions
+      ? { permissions: options.uniswapPermissions }
       : {})
   });
 

@@ -26,6 +26,7 @@ import { StatusDashboardPage } from './status-dashboard-page.tsx';
 import { SettingsDashboardPage } from './settings-dashboard-page.tsx';
 import { IntelligencePage } from './intelligence-page.tsx';
 import { WalletProvider } from './wallet-context.tsx';
+import { PermissionedPoolPage } from './permissioned-pool-page.tsx';
 
 const queryClient = new QueryClient();
 const liveUniswapTrading =
@@ -175,6 +176,18 @@ const App = () => (
                   title="DINO Intelligence"
                 >
                   <IntelligencePage />
+                </DashboardView>
+              }
+            />
+            <Route
+              path="/dashboard/pools"
+              element={
+                <DashboardView
+                  eyebrow="[ DINO / WETH MARKET ]"
+                  subtitle="Swap and provide liquidity through an on-chain permissioned Uniswap v4 pool."
+                  title="Pool Market Desk"
+                >
+                  <PermissionedPoolPage />
                 </DashboardView>
               }
             />

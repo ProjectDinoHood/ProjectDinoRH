@@ -47,6 +47,17 @@ import {
   type IntelligenceRequest,
   type IntelligenceResponse
 } from '@project-dino/contracts/intelligence';
+import {
+  uniswapAnalyticsQuerySchema,
+  uniswapAnalyticsResponseSchema,
+  type UniswapAnalyticsResponse
+} from '@project-dino/contracts/uniswap-analytics';
+import {
+  uniswapPermissionRequestSchema,
+  uniswapPermissionResponseForRequestSchema,
+  type UniswapPermissionRequest,
+  type UniswapPermissionResponse
+} from '@project-dino/contracts/uniswap-permissions';
 import type {
   TrackBEligibilityInitiationRequest,
   TrackBEligibilityInitiationResponse,
@@ -73,6 +84,8 @@ export type ApiOperation =
   | 'directory_detail'
   | 'directory_holdings'
   | 'intelligence_analyze'
+  | 'uniswap_analytics'
+  | 'uniswap_permissions'
   | 'robinhood_stock_tokens'
   | 'receipt'
   | 'action_preflight'
@@ -89,6 +102,8 @@ const operationLabels: Readonly<Record<ApiOperation, string>> = {
   directory_detail: 'Directory asset',
   directory_holdings: 'Directory holdings',
   intelligence_analyze: 'DINO Intelligence',
+  uniswap_analytics: 'Indexed pool analytics',
+  uniswap_permissions: 'Uniswap pool permission check',
   robinhood_stock_tokens: 'Robinhood Stock Token feed',
   receipt: 'Receipt',
   action_preflight: 'Action preflight',
@@ -450,6 +465,88 @@ export function createIntelligenceClient(
         response,
         intelligenceResponseSchema,
         'intelligence_analyze'
+      );
+    }
+  });
+}
+
+export interface UniswapAnalyticsClient {
+  get(assetId: string, days?: number): Promise<UniswapAnalyticsResponse>;
+}
+
+export function createUniswapAnalyticsClient(
+  options: Readonly<{ fetch?: FetchImplementation }> = {}
+): UniswapAnalyticsClient {
+  const fetchImplementation = selectedFetch(options.fetch);
+  return Object.freeze({
+    async get(assetIdInput: string, daysInput = 30) {
+      const assetId = parseRequest(
+        uniswapAnalyticsResponseSchema.shape.assetId,
+        assetIdInput,
+        'uniswap_analytics'
+      );
+      const query = parseRequest(
+        uniswapAnalyticsQuerySchema,
+        { days: daysInput },
+        'uniswap_analytics'
+      );
+      const response = await fetchSafely(
+        fetchImplementation,
+        `/api/robinhood/stock-tokens/${encodeURIComponent(assetId)}/analytics?days=${String(query.days)}`,
+        { headers: { accept: 'application/json' } },
+        'uniswap_analytics'
+      );
+      await requireSuccessfulResponse(
+        response,
+        'uniswap_analytics',
+        'analytics_market_not_found'
+      );
+      const result = await parseJsonResponse(
+        response,
+        uniswapAnalyticsResponseSchema,
+        'uniswap_analytics'
+      );
+      if (result.assetId.toLowerCase() !== assetId.toLowerCase()) {
+        throw clientError('malformed_response', 'uniswap_analytics');
+      }
+      return result;
+    }
+  });
+}
+
+export interface UniswapPermissionClient {
+  check(request: UniswapPermissionRequest): Promise<UniswapPermissionResponse>;
+}
+
+export function createUniswapPermissionClient(
+  options: Readonly<{ fetch?: FetchImplementation }> = {}
+): UniswapPermissionClient {
+  const fetchImplementation = selectedFetch(options.fetch);
+  return Object.freeze({
+    async check(input: UniswapPermissionRequest) {
+      const request = parseRequest(
+        uniswapPermissionRequestSchema,
+        input,
+        'uniswap_permissions'
+      );
+      const response = await fetchSafely(
+        fetchImplementation,
+        '/api/uniswap/permissions',
+        {
+          method: 'POST',
+          headers: {
+            accept: 'application/json',
+            'content-type': 'application/json'
+          },
+          body: JSON.stringify(request)
+        },
+        'uniswap_permissions'
+      );
+      await requireSuccessfulResponse(response, 'uniswap_permissions');
+      return parseJsonResponse(
+        response,
+        uniswapPermissionResponseForRequestSchema(request),
+        'uniswap_permissions'
       );
     }
   });

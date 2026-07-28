@@ -18,3 +18,4 @@ export * from './public-verification.js';
 export * from './public-state.js';
 export * from './qualifications.js';
 export * from './receipts.js';
+export * from './uniswap-analytics.js';

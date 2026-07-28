@@ -9,6 +9,7 @@
   },
   "scripts": {
     "build": "pnpm -r build",
+    "compile:pool-hook": "node scripts/compile-permissioned-pool-hook.mjs",
     "dev": "pnpm --parallel --filter @project-dino/api --filter @project-dino/web dev",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -20,7 +21,8 @@
     "test:full": "pnpm verify && pnpm test:db && pnpm test:e2e",
     "test:watch": "vitest",
     "typecheck": "pnpm -r typecheck",
-    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm verify:bundle",
+    "verify": "pnpm verify:pool-hook && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm verify:bundle",
+    "verify:pool-hook": "node scripts/compile-permissioned-pool-hook.mjs --check",
     "verify:bundle": "node --experimental-strip-types scripts/check-client-bundle.ts"
   },
   "devDependencies": {
@@ -31,6 +33,7 @@
     "eslint": "latest",
     "globals": "latest",
     "prettier": "latest",
+    "solc": "0.8.28",
     "typescript": "~6.0.2",
     "typescript-eslint": "latest",
     "vitest": "latest"

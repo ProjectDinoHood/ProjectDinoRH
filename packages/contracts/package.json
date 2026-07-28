@@ -20,7 +20,9 @@
     "./public": "./src/public.ts",
     "./receipts": "./src/receipts.ts",
     "./robinhood-stock-tokens": "./src/robinhood-stock-tokens.ts",
-    "./track-b-router": "./src/track-b-router.ts"
+    "./track-b-router": "./src/track-b-router.ts",
+    "./uniswap-analytics": "./src/uniswap-analytics.ts",
+    "./uniswap-permissions": "./src/uniswap-permissions.ts"
   },
   "scripts": {
     "build": "tsc --noEmit",

@@ -137,6 +137,12 @@ describe('trade page', () => {
       await screen.findByRole('heading', { name: 'Buy AAPL' })
     ).toBeInTheDocument();
     expect(
+      screen.getByRole('heading', { name: 'Permissioned Pools' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/wallet access is checked before every quote/i)
+    ).toBeInTheDocument();
+    expect(
       screen.getByRole('button', { name: 'No approved liquidity pool' })
     ).toBeDisabled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

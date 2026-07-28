@@ -14,6 +14,8 @@ import {
   createEconomicPlanClient,
   createIntelligenceClient,
   createRobinhoodStockTokenClient,
+  createUniswapAnalyticsClient,
+  createUniswapPermissionClient,
   getAsset,
   getDocuments,
   getOpenAlerts,
@@ -104,6 +106,80 @@ describe('DINO Intelligence client', () => {
 
     await expect(client.analyze(request)).resolves.toEqual(response);
     expect(fetchMock).toHaveBeenCalledWith('/api/intelligence/analyze', {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json'
+      },
+      body: JSON.stringify(request)
+    });
+  });
+});
+
+describe('Uniswap analytics client', () => {
+  it('requests and validates one approved-pool history window', async () => {
+    const response = {
+      assetId: bytes32('1'),
+      chainId: 4663,
+      symbol: 'AAPL',
+      poolAddress: address('2'),
+      stockTokenAddress: address('3'),
+      usdGAddress: address('4'),
+      feeTier: 10_000,
+      indexedBlock: 21_000_000,
+      indexedBlockHash: bytes32('5'),
+      current: {
+        stockTokenPriceUsdG: '200.25',
+        activeLiquidityRaw: '1234',
+        stockTokenLocked: '10',
+        usdGLocked: '2002.5',
+        cumulativeStockTokenVolume: '100',
+        cumulativeUsdGVolume: '20025',
+        transactionCount: 42
+      },
+      daily: [],
+      asOf: '2026-07-27T12:00:00.000Z',
+      source: 'uniswap_v3_subgraph',
+      hasIndexingErrors: false,
+      schemaVersion: '1.0.0'
+    } as const;
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify(response), {
+        status: 200,
+        headers: { 'content-type': 'application/json' }
+      })
+    );
+    const client = createUniswapAnalyticsClient({ fetch: fetchMock });
+
+    await expect(client.get(response.assetId, 30)).resolves.toEqual(response);
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/robinhood/stock-tokens/${response.assetId}/analytics?days=30`,
+      { headers: { accept: 'application/json' } }
+    );
+  });
+});
+
+describe('Uniswap permission client', () => {
+  it('checks the connected wallet before a token trade', async () => {
+    const request = {
+      walletAddress: address('1'),
+      tokens: [address('2')],
+      chainId: 4663
+    };
+    const response = {
+      requestId: 'e63f1e1e-b9e9-411a-bcc8-ff18ce4e77cf',
+      results: [{ token: request.tokens[0], isPermissioned: false }]
+    } as const;
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify(response), {
+        status: 200,
+        headers: { 'content-type': 'application/json' }
+      })
+    );
+    const client = createUniswapPermissionClient({ fetch: fetchMock });
+
+    await expect(client.check(request)).resolves.toEqual(response);
+    expect(fetchMock).toHaveBeenCalledWith('/api/uniswap/permissions', {
       method: 'POST',
       headers: {
         accept: 'application/json',

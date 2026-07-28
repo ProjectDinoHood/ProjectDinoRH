@@ -94,6 +94,9 @@ function WalletHarness() {
       <button onClick={wallet.disconnect} type="button">
         Disconnect
       </button>
+      <button onClick={() => void wallet.switchChain(4663)} type="button">
+        Switch chain
+      </button>
     </div>
   );
 }
@@ -202,6 +205,32 @@ describe('wallet context', () => {
       'eth_chainId'
     ]);
     expect(provider.requestedMethods()).not.toContain('eth_requestAccounts');
+  });
+
+  it('asks the connected wallet to switch chains', async () => {
+    let currentChainId = '0x1';
+    const provider = new FakeProvider(({ method, params }) => {
+      if (method === 'eth_accounts') return Promise.resolve([firstAddress]);
+      if (method === 'eth_chainId') return Promise.resolve(currentChainId);
+      if (method === 'wallet_switchEthereumChain') {
+        expect(params).toEqual([{ chainId: '0x1237' }]);
+        currentChainId = '0x1237';
+        return Promise.resolve(null);
+      }
+      return Promise.reject(new Error(`Unexpected wallet method: ${method}`));
+    });
+    window.ethereum = provider;
+
+    renderWallet();
+    await waitFor(() =>
+      expect(screen.getByLabelText('address')).toHaveTextContent(firstAddress)
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Switch chain' }));
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('chain')).toHaveTextContent('4663')
+    );
   });
 
   it('discovers a provider from the late-injection event', async () => {

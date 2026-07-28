@@ -19,6 +19,8 @@ import type {
 } from './ports.js';
 import type { RobinhoodStockTokenCatalogPort } from './robinhood-stock-token-routes.js';
 import type { IntelligencePort } from './intelligence-routes.js';
+import type { UniswapAnalyticsPort } from './uniswap-analytics.js';
+import type { UniswapPermissionPort } from './uniswap-permission-routes.js';
 
 export interface PublicAlertConnection {
   close(): Promise<void>;
@@ -53,8 +55,10 @@ export interface RuntimeDependencies {
   connectPublicState?: (databaseUrl: string) => PublicStateConnection;
   economic?: EconomicRuntime;
   intelligence?: IntelligencePort;
+  uniswapPermissions?: UniswapPermissionPort;
   logger?: FastifyServerOptions['logger'];
   robinhoodStockTokens?: RobinhoodStockTokenCatalogPort;
+  uniswapAnalytics?: UniswapAnalyticsPort;
 }
 
 function closeAfterInitializationFailure(
@@ -122,8 +126,14 @@ export function createApiRuntime(
       ...(dependencies.intelligence
         ? { intelligence: dependencies.intelligence }
         : {}),
+      ...(dependencies.uniswapPermissions
+        ? { uniswapPermissions: dependencies.uniswapPermissions }
+        : {}),
       ...(dependencies.robinhoodStockTokens
         ? { robinhoodStockTokens: dependencies.robinhoodStockTokens }
+        : {}),
+      ...(dependencies.uniswapAnalytics
+        ? { uniswapAnalytics: dependencies.uniswapAnalytics }
         : {}),
       ...(documentConnection
         ? { publicDocuments: documentConnection.repository }

@@ -14,7 +14,8 @@ import {
   FileClock,
   Sun,
   Moon,
-  BrainCircuit
+  BrainCircuit,
+  Droplets
 } from 'lucide-react';
 import { GlyphGrid } from '../shared/GlyphGrid';
 import { toast } from 'sonner';
@@ -39,6 +40,7 @@ const navItems = [
     label: 'DINO Intelligence',
     Icon: BrainCircuit
   },
+  { to: '/dashboard/pools', label: 'Pool Market Desk', Icon: Droplets },
   { to: '/dashboard/settings', label: 'Settings', Icon: Settings }
 ];
 

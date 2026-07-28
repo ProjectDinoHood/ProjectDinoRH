@@ -11,6 +11,7 @@ import type {
   TrackBQuoteSelection,
   TrackBTransactionPlan
 } from '@project-dino/contracts';
+import type { UniswapPermissionResult } from '@project-dino/contracts/uniswap-permissions';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowDownUp,
@@ -58,6 +59,7 @@ import {
   useWallet,
   type CanonicalWalletTransaction
 } from './wallet-context.js';
+import { uniswapPermissionClient } from './uniswap-permission-runtime.js';
 
 type TradeMarketRow = Readonly<{
   assetId: string;
@@ -215,6 +217,10 @@ export function TradePage() {
   const [deadlineMinutes, setDeadlineMinutes] = useState('10');
   const [eligibility, setEligibility] =
     useState<TrackBEligibilityStatus | null>(null);
+  const [poolPermissions, setPoolPermissions] = useState<
+    readonly UniswapPermissionResult[] | null
+  >(null);
+  const [permissionChecking, setPermissionChecking] = useState(false);
   const [quoteRequest, setQuoteRequest] = useState<TrackBQuoteRequest | null>(
     null
   );
@@ -243,6 +249,7 @@ export function TradePage() {
   const handoffRef = useRef<string | null>(null);
   const busy =
     preparingNextStep ||
+    permissionChecking ||
     ['eligibility_pending', 'quotes_pending', 'wallet_prompted'].includes(
       flow.phase
     );
@@ -355,6 +362,8 @@ export function TradePage() {
     });
     setError(null);
     setEligibility(null);
+    setPoolPermissions(null);
+    setPermissionChecking(false);
     setQuoteRequest(null);
     setQuoteResult(null);
     setSelection(null);
@@ -418,6 +427,7 @@ export function TradePage() {
   const selectMarketAsset = (asset: TradeMarketRow) => {
     setSelectedMarketAssetId(asset.assetId);
     invalidateEligibility();
+    setPoolPermissions(null);
     if (asset.uniswapEligible) {
       dispatch({ type: 'asset_selected', assetId: asset.assetId });
       setTradeDialogOpen(true);
@@ -581,7 +591,53 @@ export function TradePage() {
     }
   };
 
+  const checkPoolPermission = async () => {
+    const policy = economicPolicy;
+    if (
+      policy === undefined ||
+      wallet.address === null ||
+      wallet.chainId !== supportedEconomicChainId
+    ) {
+      setError('Connect a wallet on Robinhood Chain to check pool access.');
+      return false;
+    }
+
+    setPermissionChecking(true);
+    setError(null);
+    try {
+      const tokens = [policy.tokenIn, policy.tokenOut].filter(
+        (token, index, values) =>
+          values.findIndex(
+            (candidate) => candidate.toLowerCase() === token.toLowerCase()
+          ) === index
+      );
+      const response = await uniswapPermissionClient.check({
+        walletAddress: wallet.address,
+        tokens,
+        chainId: wallet.chainId
+      });
+      setPoolPermissions(response.results);
+      const blocked = response.results.find(
+        (result) => result.isPermissioned && !result.isAllowlisted
+      );
+      if (blocked) {
+        setError(
+          `${blocked.issuer} verification is required before this wallet can use the permissioned pool.`
+        );
+        return false;
+      }
+      return true;
+    } catch (cause) {
+      setError(safeMessage(cause));
+      return false;
+    } finally {
+      setPermissionChecking(false);
+    }
+  };
+
   const startQuoteFlow = async () => {
+    const permissionGranted = await checkPoolPermission();
+    if (!permissionGranted) return;
     const eligibleResult = await startEligibility();
     if (eligibleResult !== null) {
       await requestQuotes(eligibleResult);
@@ -887,20 +943,22 @@ export function TradePage() {
       ? 'Trading unavailable'
       : flow.phase === 'connected_wrong_chain'
         ? 'Switch network in your wallet'
-        : flow.phase === 'eligibility_pending'
-          ? 'Checking market availability'
-          : flow.phase === 'quotes_pending'
-            ? 'Loading on-chain quote'
-            : flow.phase === 'quotes_ready'
-              ? 'on-chain quote ready'
-              : flow.phase === 'wallet_prompted'
-                ? 'Confirm in wallet'
-                : flow.phase === 'final'
-                  ? 'Transaction final'
-                  : flow.phase === 'submitted' ||
-                      flow.phase === 'pending_finality'
-                    ? 'Waiting for finality'
-                    : 'Enter trade details';
+        : permissionChecking
+          ? 'Checking pool permissions'
+          : flow.phase === 'eligibility_pending'
+            ? 'Checking market availability'
+            : flow.phase === 'quotes_pending'
+              ? 'Loading on-chain quote'
+              : flow.phase === 'quotes_ready'
+                ? 'on-chain quote ready'
+                : flow.phase === 'wallet_prompted'
+                  ? 'Confirm in wallet'
+                  : flow.phase === 'final'
+                    ? 'Transaction final'
+                    : flow.phase === 'submitted' ||
+                        flow.phase === 'pending_finality'
+                      ? 'Waiting for finality'
+                      : 'Enter trade details';
   const primaryDisabled =
     primary === null ||
     busy ||
@@ -918,6 +976,23 @@ export function TradePage() {
       : tradeStep > 0
         ? 'Resume guided trade'
         : 'Start guided trade';
+  const blockedPermission = poolPermissions?.find(
+    (
+      result
+    ): result is Extract<
+      UniswapPermissionResult,
+      { isPermissioned: true; isAllowlisted: false }
+    > => result.isPermissioned && !result.isAllowlisted
+  );
+  const permissionLabel = permissionChecking
+    ? 'Checking wallet'
+    : blockedPermission
+      ? 'Verification required'
+      : poolPermissions?.some((result) => result.isPermissioned)
+        ? 'Wallet approved'
+        : poolPermissions
+          ? 'Standard Uniswap v3'
+          : 'Checked before quote';
 
   return (
     <div className="grid grid-cols-12 items-start gap-4 lg:gap-5">
@@ -1069,6 +1144,30 @@ export function TradePage() {
                 : (selectedMarketAsset?.unavailableLabel ??
                   'No approved liquidity pool')}
             </button>
+          </div>
+        </div>
+
+        <div className="mt-4 border border-[var(--dash-border)] bg-[var(--dash-panel)] p-5 backdrop-blur-md">
+          <div className="flex items-start gap-3">
+            <LockKeyhole className="mt-0.5 h-5 w-5 shrink-0 text-[#ccff00]" />
+            <div>
+              <h3 className="m-0 text-sm font-semibold text-white">
+                Permissioned Pools
+              </h3>
+              <p className="mb-0 mt-2 text-xs leading-5 text-[var(--dash-t2)]">
+                Wallet access is checked before every quote. When an issuer
+                launches a compatible Uniswap v4 pool, eligible users can swap
+                or provide liquidity and potentially earn pool fees.
+              </p>
+            </div>
+          </div>
+          <div className="mt-4 flex items-center justify-between gap-3 border-t border-[var(--dash-border-2)] pt-3">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--dash-t3)]">
+              Selected route
+            </span>
+            <strong className="text-right text-xs font-medium text-white">
+              {permissionLabel}
+            </strong>
           </div>
         </div>
 
@@ -1452,6 +1551,17 @@ export function TradePage() {
                     </p>
                   ) : null}
 
+                  {blockedPermission ? (
+                    <a
+                      className="text-xs font-semibold text-[#405600] underline decoration-[#405600]/40 underline-offset-4"
+                      href={blockedPermission.kycUrl}
+                      rel="noreferrer"
+                      target="_blank"
+                    >
+                      Verify with {blockedPermission.issuer}
+                    </a>
+                  ) : null}
+
                   <button
                     className="h-12 w-full rounded-full border border-[#0a0a0a] bg-[#0a0a0a] text-xs font-bold uppercase tracking-[0.18em] text-[#f5f3ee] transition hover:bg-[#222] disabled:cursor-not-allowed disabled:opacity-50"
                     disabled={primaryDisabled}
@@ -1482,6 +1592,11 @@ export function TradePage() {
                     />
                     <GateRow
                       Icon={LockKeyhole}
+                      label="Uniswap pool permissions"
+                      value={permissionLabel}
+                    />
+                    <GateRow
+                      Icon={ShieldCheck}
                       label="Market availability"
                       value={
                         eligibility?.status === 'eligible'
