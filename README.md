@@ -32,6 +32,26 @@ This public repository is a source snapshot with intentionally squashed
 history. It does not contain production credentials, deployment configuration,
 private operational records, or customer data.
 
+## Included product surfaces
+
+The current snapshot includes:
+
+- the Stock Token directory, asset details, portfolio reads, trade planning,
+  transaction receipts, and continuous asset-status checks;
+- DINO Intelligence, an evidence-backed research interface that distinguishes
+  a Stock Token from its underlying public company;
+- verified Stock Token market analytics built from approved onchain pools and
+  bounded dual-provider observations;
+- a live comparison dashboard for reviewing approved assets side by side;
+- a permissioned-pool verification and transaction-planning interface; and
+- complete English and Simplified Chinese product experiences, with English as
+  the default.
+
+Provider credentials, production RPC origins, deployment controls, private
+runbooks, internal QA artifacts, and customer information are intentionally
+excluded. Optional server-side integrations remain disabled unless an operator
+supplies the required private environment configuration.
+
 ## Local development
 
 Requirements:
