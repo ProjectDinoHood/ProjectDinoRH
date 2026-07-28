@@ -1,0 +1,129 @@
+name: Publish sanitized snapshot
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_branch:
+        description: Sanitized export branch in this repository
+        required: true
+        type: string
+      expected_source_sha:
+        description: Exact audited head commit of the export branch
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: public-snapshot-publisher
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the public default branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+
+      - name: Validate and replay the audited export
+        env:
+          SOURCE_BRANCH: ${{ inputs.source_branch }}
+          EXPECTED_SOURCE_SHA: ${{ inputs.expected_source_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$SOURCE_BRANCH" =~ ^public-export/[0-9]{8}-[a-z0-9-]+$ ]]; then
+            echo "Rejected unexpected export branch name." >&2
+            exit 1
+          fi
+          if [[ ! "$EXPECTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Rejected malformed export commit." >&2
+            exit 1
+          fi
+
+          base_sha="$(git rev-parse HEAD)"
+          git fetch --no-tags origin \
+            "refs/heads/${SOURCE_BRANCH}:refs/remotes/origin/${SOURCE_BRANCH}"
+          source_sha="$(git rev-parse "refs/remotes/origin/${SOURCE_BRANCH}")"
+
+          if [[ "$source_sha" != "$EXPECTED_SOURCE_SHA" ]]; then
+            echo "The export branch moved after audit." >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$base_sha" "$source_sha"; then
+            echo "The export is not based on the current public main branch." >&2
+            exit 1
+          fi
+
+          mapfile -t commits < <(
+            git rev-list --reverse "${base_sha}..${source_sha}"
+          )
+          if (( ${#commits[@]} < 1 || ${#commits[@]} > 12 )); then
+            echo "Rejected unexpected export commit count." >&2
+            exit 1
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email \
+            "41898282+github-actions[bot]@users.noreply.github.com"
+
+          for source_commit in "${commits[@]}"; do
+            mapfile -t changed_files < <(
+              git diff-tree --no-commit-id --name-only -r "$source_commit"
+            )
+            if (( ${#changed_files[@]} == 0 )); then
+              echo "Rejected empty export commit." >&2
+              exit 1
+            fi
+
+            for path in "${changed_files[@]}"; do
+              if [[ "$path" == .github/* ||
+                    "$path" == .claude/* ||
+                    "$path" == artifacts/* ||
+                    "$path" == design-qa.md ||
+                    "$path" == docs/LAUNCH_READINESS_HANDOFF.md ||
+                    "$path" == docs/POST_MVP_CLEANUP_INVENTORY.md ||
+                    "$path" == docs/UNISWAP_ANALYTICS_RUNBOOK.md ||
+                    "$path" == indexer/* ||
+                    "$path" == scripts/prepare-robinhood-uniswap-indexer.sh ||
+                    "$path" =~ (^|/)\.env($|\.) &&
+                      "$path" != .env.example ||
+                    "$path" =~ \.(pem|key|p12|pfx|keystore)$ ||
+                    "$path" =~ (^|/)(credentials|secrets)(/|\.|$) ]]; then
+                echo "Rejected private or operational path: $path" >&2
+                exit 1
+              fi
+            done
+
+            git cherry-pick --no-commit "$source_commit"
+
+            secret_pattern='/User''s/|battle''bawt|hanwei''bnb|BEGIN (RSA |EC |OPENSSH |PGP )?PRIV''ATE KEY|AK''IA[0-9A-Z]{16}|(gh''p_|github_''pat_|gh''o_|gh''u_|gh''s_|gh''r_)[A-Za-z0-9_]{20,}|s''k-(proj-)?[A-Za-z0-9_-]{20,}|xo''x[baprs]-[A-Za-z0-9-]{10,}'
+            if git diff --cached --text --no-ext-diff --unified=0 | \
+              grep -E "$secret_pattern" >/dev/null; then
+              echo "Rejected personal or secret-like staged content." >&2
+              exit 1
+            fi
+
+            subject="$(git show -s --format=%s "$source_commit")"
+            git commit -m "$subject"
+          done
+
+      - name: Install the pinned toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          corepack enable
+          corepack prepare pnpm@8.15.9 --activate
+          pnpm install --frozen-lockfile
+
+      - name: Verify the complete public snapshot
+        run: pnpm verify
+
+      - name: Push bot-authored commits
+        run: git push origin HEAD:main
